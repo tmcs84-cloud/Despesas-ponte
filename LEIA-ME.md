@@ -14,6 +14,9 @@ Faz no telemóvel tudo o que a folha **"Despesas T1 T2 Ponte <ano>"** faz, e gra
 - **Contas**: rendas, acerto do mês anterior, quanto paga cada casa, alertas e o botão **Enviar ao T1 / T2** por WhatsApp,
   com a mesma mensagem dos botões verdes da folha.
 - **Ano**: resumo do ano e contactos dos inquilinos (nome, telemóvel, e-mail).
+- **Arquivo**: consulta das folhas dos anos passados (ex.: 2026), só para ver. Escolhes o ano e vês o resumo do ano
+  e, mês a mês, quanto pagou cada casa, as leituras, as faturas (com o botão para as abrir), as linhas da luz e as rendas.
+  Aparecem sozinhos todos os anos anteriores ao mais recente que houver no Drive.
 
 As contas continuam a ser feitas pelas fórmulas da folha. A aplicação só escreve nas células que preenches à mão
 (as verde-fortes) e nunca mexe nas fórmulas. Os dados ficam todos no teu Google Drive, por isso não se perde nada

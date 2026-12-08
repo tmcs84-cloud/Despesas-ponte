@@ -267,6 +267,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /* ---------------- Arquivo: consultar os anos passados (só leitura) ---------------- */
+
+    /** Anos anteriores ao ano mais recente que há no Drive, do mais novo para o mais antigo. */
+    val anosArquivo: List<Int> get() = anos.maxOrNull()?.let { ult -> anos.filter { it < ult }.sortedDescending() } ?: emptyList()
+
+    var arquivoAno by mutableStateOf<Int?>(null)
+        private set
+    var arquivoMes by mutableStateOf(12)
+        private set
+    var arquivoDados by mutableStateOf<Mes?>(null)
+        private set
+    var arquivoResumo by mutableStateOf<List<LinhaResumo>>(emptyList())
+        private set
+    var arquivoACarregar by mutableStateOf(false)
+        private set
+
+    /** Garante que a lista de anos está atualizada antes de mostrar o arquivo. */
+    fun prepararArquivo() {
+        if (!configurado || arquivoAno != null) return
+        viewModelScope.launch {
+            try {
+                val l = api().call("ping").optJSONArray("anos") ?: JSONArray()
+                anos = (0 until l.length()).map { l.getInt(it) }.ifEmpty { anos }
+            } catch (_: Exception) { }
+            anosArquivo.firstOrNull()?.let { abrirArquivo(it) }
+        }
+    }
+
+    fun abrirArquivo(a: Int) {
+        arquivoAno = a
+        arquivoResumo = emptyList()
+        carregarArquivo(resumoTambem = true)
+    }
+
+    fun arquivoMudarMes(delta: Int) {
+        val m = arquivoMes + delta
+        if (m < 1 || m > 12) return
+        arquivoMes = m
+        carregarArquivo(resumoTambem = false)
+    }
+
+    fun arquivoEscolherMes(m: Int) {
+        arquivoMes = m
+        carregarArquivo(resumoTambem = false)
+    }
+
+    private fun carregarArquivo(resumoTambem: Boolean) {
+        val a = arquivoAno ?: return
+        val m = arquivoMes
+        viewModelScope.launch {
+            arquivoACarregar = true
+            try {
+                if (resumoTambem) {
+                    arquivoResumo = resumoFrom(api().call("summary", JSONObject().put("year", a)))
+                }
+                val r = Mes.from(api().call("getMonth", JSONObject().put("year", a).put("month", m)))
+                if (arquivoAno == a && arquivoMes == m) arquivoDados = r
+            } catch (e: Exception) {
+                erro = e.message
+            } finally {
+                arquivoACarregar = false
+            }
+        }
+    }
+
     init {
         if (configurado) carregar()
     }

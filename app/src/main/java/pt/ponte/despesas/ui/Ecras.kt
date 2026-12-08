@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import pt.ponte.despesas.AppViewModel
 import pt.ponte.despesas.Casa
 import pt.ponte.despesas.Contacto
+import pt.ponte.despesas.LinhaResumo
+import pt.ponte.despesas.MESES
 import pt.ponte.despesas.Mes
 import pt.ponte.despesas.Whats
 import pt.ponte.despesas.euro
@@ -298,27 +303,146 @@ private fun CartaoWhatsApp(casa: String, c: Casa, w: Whats) {
 @Composable
 fun EcraAno(vm: AppViewModel) {
     Seccao("📊 Resumo de ${vm.ano} — quanto paga cada casa") {
-        if (vm.resumo.isEmpty()) {
-            Text("A carregar…")
-        } else {
-            Column(Modifier.horizontalScroll(rememberScrollState())) {
-                val cab = listOf("Mês", "T1 Luz", "T1 Água", "T1 Net", "T1 Renda", "T1 TOTAL",
-                    "T2 Luz", "T2 Água", "T2 Net", "T2 Renda", "T2 TOTAL")
-                Row { cab.forEachIndexed { i, h -> Celula(h, i == 0, true) } }
-                vm.resumo.forEach { r ->
-                    val forte = r.mes.startsWith("TOTAL")
-                    Row {
-                        Celula(r.mes, true, forte)
-                        listOf(r.t1.luz, r.t1.agua, r.t1.internet, r.t1.renda, r.t1.total,
-                            r.t2.luz, r.t2.agua, r.t2.internet, r.t2.renda, r.t2.total).forEachIndexed { i, v ->
-                            Celula(euro(v), false, forte || i == 4 || i == 9)
-                        }
-                    }
+        TabelaResumo(vm.resumo)
+    }
+    Contactos(vm)
+}
+
+@Composable
+private fun TabelaResumo(resumo: List<LinhaResumo>) {
+    if (resumo.isEmpty()) {
+        Text("A carregar…")
+        return
+    }
+    Column(Modifier.horizontalScroll(rememberScrollState())) {
+        val cab = listOf("Mês", "T1 Luz", "T1 Água", "T1 Net", "T1 Renda", "T1 TOTAL",
+            "T2 Luz", "T2 Água", "T2 Net", "T2 Renda", "T2 TOTAL")
+        Row { cab.forEachIndexed { i, h -> Celula(h, i == 0, true) } }
+        resumo.forEach { r ->
+            val forte = r.mes.startsWith("TOTAL")
+            Row {
+                Celula(r.mes, true, forte)
+                listOf(r.t1.luz, r.t1.agua, r.t1.internet, r.t1.renda, r.t1.total,
+                    r.t2.luz, r.t2.agua, r.t2.internet, r.t2.renda, r.t2.total).forEachIndexed { i, v ->
+                    Celula(euro(v), false, forte || i == 4 || i == 9)
                 }
             }
         }
     }
-    Contactos(vm)
+}
+
+/* ---------------- Arquivo dos anos passados (só consulta) ---------------- */
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EcraArquivo(vm: AppViewModel) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { vm.prepararArquivo() }
+    val anos = vm.anosArquivo
+    Text(
+        "Aqui consultas as folhas dos anos passados. É só para ver: nada do que está aqui pode ser alterado.",
+        style = MaterialTheme.typography.bodyMedium
+    )
+    if (anos.isEmpty()) {
+        Seccao("🗄️ Arquivo") {
+            Text("Ainda não encontrei folhas de anos anteriores no Drive (\"Despesas T1 T2 Ponte <ano>\").")
+        }
+        return
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        anos.forEach { a ->
+            FilterChip(
+                selected = vm.arquivoAno == a,
+                onClick = { vm.abrirArquivo(a) },
+                label = { Text(a.toString()) },
+                leadingIcon = { Icon(Icons.Filled.Inventory2, null, Modifier.size(18.dp)) }
+            )
+        }
+    }
+    val ano = vm.arquivoAno ?: return
+    if (vm.arquivoACarregar) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+    Seccao("📊 Resumo de $ano — quanto pagou cada casa") {
+        TabelaResumo(vm.arquivoResumo)
+    }
+
+    // Escolha do mês
+    var menuMes by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        IconButton(onClick = { vm.arquivoMudarMes(-1) }, enabled = vm.arquivoMes > 1) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Mês anterior")
+        }
+        Box {
+            OutlinedButton(onClick = { menuMes = true }) {
+                Text("${MESES[vm.arquivoMes - 1]} $ano", style = MaterialTheme.typography.titleMedium)
+            }
+            DropdownMenu(menuMes, { menuMes = false }) {
+                MESES.forEachIndexed { i, nome ->
+                    DropdownMenuItem(text = { Text(nome) }, onClick = { menuMes = false; vm.arquivoEscolherMes(i + 1) })
+                }
+            }
+        }
+        IconButton(onClick = { vm.arquivoMudarMes(1) }, enabled = vm.arquivoMes < 12) {
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, "Mês seguinte")
+        }
+    }
+
+    val d = vm.arquivoDados
+    if (d == null || d.year != ano || d.month != vm.arquivoMes) {
+        if (!vm.arquivoACarregar) Text("Sem dados para este mês.")
+        return
+    }
+
+    Seccao("💶 Quanto pagou cada casa — ${d.mes}") {
+        TabelaCasas(d.t1, d.t2, d.total)
+        d.alertas.forEach { Alerta(it) }
+    }
+
+    Seccao("📏 Leituras dos contadores") {
+        d.leituras.forEach { l ->
+            val txt = if (l.calculado) "consumo ${fmtNum(l.consumo)} ${l.unit}"
+            else "${fmtNum(l.anterior)} → ${fmtNum(l.atual)} · consumo ${fmtNum(l.consumo)} ${l.unit}"
+            LinhaValor(l.label, txt)
+            if (l.foto.isNotBlank()) TextButton(onClick = { abrirLink(ctx, l.foto) }) {
+                Icon(Icons.Filled.Photo, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Ver foto")
+            }
+        }
+        Alerta(d.alertaLuzLeituras)
+    }
+
+    Seccao("📄 Faturas") {
+        listOf("luz" to "💡 Luz", "agua" to "💧 Água", "internet" to "🌐 Internet").forEach { (tipo, nome) ->
+            val f = d.faturas[tipo]
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("$nome: ${euro(f?.valor)}", Modifier.weight(1f))
+                if (!f?.url.isNullOrBlank()) {
+                    TextButton(onClick = { abrirLink(ctx, f!!.url) }) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Abrir")
+                    }
+                } else {
+                    Text("sem fatura", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (d.pastaFaturas.isNotBlank()) {
+            OutlinedButton(onClick = { abrirLink(ctx, d.pastaFaturas) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Folder, null); Spacer(Modifier.width(6.dp)); Text("Abrir pasta das faturas no Drive")
+            }
+        }
+    }
+
+    Seccao("💡 Fatura da luz — linhas") {
+        d.linhasLuz.filter { (it.semIva ?: 0.0) != 0.0 }.forEach { l ->
+            LinhaValor(l.nome, euro(l.comIva))
+        }
+        HorizontalDivider()
+        LinhaValor("TOTAL FATURA LUZ", euro(d.totalLuzCalculado), forte = true)
+    }
+
+    Seccao("🏠 Rendas") {
+        LinhaValor("Renda T1", euro(d.rendaT1))
+        LinhaValor("Renda T2", euro(d.rendaT2))
+    }
 }
 
 @Composable

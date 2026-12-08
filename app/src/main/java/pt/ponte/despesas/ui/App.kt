@@ -37,7 +37,8 @@ private enum class Aba(val titulo: String, val icone: ImageVector) {
     Faturas("Faturas", Icons.Filled.Description),
     Luz("Luz", Icons.Filled.Bolt),
     Contas("Contas", Icons.Filled.Euro),
-    Ano("Ano", Icons.Filled.CalendarMonth)
+    Ano("Ano", Icons.Filled.CalendarMonth),
+    Arquivo("Arquivo", Icons.Filled.Inventory2)
 }
 
 @Composable
@@ -156,13 +157,15 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                 Aba.entries.forEach { a ->
                     NavigationBarItem(
                         selected = aba == a, onClick = { aba = a },
-                        icon = { Icon(a.icone, null) }, label = { Text(a.titulo) }
+                        icon = { Icon(a.icone, null) },
+                        label = { Text(a.titulo, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                        alwaysShowLabel = true
                     )
                 }
             }
         },
         floatingActionButton = {
-            if (porGuardar > 0) {
+            if (porGuardar > 0 && aba != Aba.Arquivo) {
                 Column(horizontalAlignment = Alignment.End) {
                     SmallFloatingActionButton(onClick = { vm.descartar() }) { Icon(Icons.AutoMirrored.Filled.Undo, "Descartar alterações") }
                     Spacer(Modifier.height(10.dp))
@@ -180,7 +183,15 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             val d = vm.dados
-            if (d == null) {
+            if (aba == Aba.Arquivo) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    EcraArquivo(vm)
+                    Spacer(Modifier.height(24.dp))
+                }
+            } else if (d == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (vm.aCarregar) CircularProgressIndicator()
                     else Button(onClick = { vm.carregar() }) { Text("Carregar") }
@@ -197,6 +208,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                         Aba.Luz -> EcraLuz(vm, d)
                         Aba.Contas -> EcraContas(vm, d)
                         Aba.Ano -> EcraAno(vm)
+                        Aba.Arquivo -> {}
                     }
                     Spacer(Modifier.height(96.dp))
                 }
