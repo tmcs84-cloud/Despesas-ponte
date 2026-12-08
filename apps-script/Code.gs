@@ -274,6 +274,38 @@ function save_(year, month, values, forcar) {
   return res;
 }
 
+/* ---------- pastas no Drive ----------
+ * Despesas Casa Ponte / <ano> / "02 Fevereiro" / (faturas do mês)
+ *                                              / Fotos contadores / (fotos do mês)
+ * As pastas que faltarem são criadas sozinhas, e os links da linha 4 da folha (E4 e F4) são atualizados.
+ */
+var PASTA_RAIZ = 'Despesas Casa Ponte';
+
+function subpasta_(pai, nome) {
+  var it = pai.getFoldersByName(nome);
+  return it.hasNext() ? it.next() : pai.createFolder(nome);
+}
+
+function pastasDoMes_(sh, year, month) {
+  var nomeMes = ('0' + month).slice(-2) + ' ' + MESES[month - 1];
+  var mes = null;
+  // 1) a pasta do mês que já está ligada na folha (F4)
+  var id = idDeUrl_(urlDeFormula_(sh.getRange('F4').getFormula()));
+  if (id) {
+    try { var f = DriveApp.getFolderById(id); if (f.getName() === nomeMes && !f.isTrashed()) mes = f; } catch (e) {}
+  }
+  // 2) senão, cria/encontra Despesas Casa Ponte / ano / mês
+  if (!mes) {
+    var it = DriveApp.getFoldersByName(PASTA_RAIZ);
+    var raiz = it.hasNext() ? it.next() : DriveApp.createFolder(PASTA_RAIZ);
+    mes = subpasta_(subpasta_(raiz, String(year)), nomeMes);
+  }
+  var fotos = subpasta_(mes, 'Fotos contadores');
+  sh.getRange('E4').setFormula('=HYPERLINK("https://drive.google.com/drive/folders/' + fotos.getId() + '";"📷 Fotos contadores")');
+  sh.getRange('F4').setFormula('=HYPERLINK("https://drive.google.com/drive/folders/' + mes.getId() + '";"📁 Pasta do mês")');
+  return { mes: mes, fotos: fotos };
+}
+
 /* ---------- fotos dos contadores ---------- */
 
 function uploadPhoto_(req) {
@@ -281,8 +313,7 @@ function uploadPhoto_(req) {
   var sh = folhaMes_(ss, req.month);
   var l = LEITURAS.filter(function (x) { return x.row === +req.row && x.foto; })[0];
   if (!l) throw new Error('Esse contador não tem foto.');
-  var pastaId = idDeUrl_(urlDeFormula_(sh.getRange('E4').getFormula()));
-  var pasta = pastaId ? DriveApp.getFolderById(pastaId) : pastaFaturas_(sh).getFoldersByName('Fotos Contadores').next();
+  var pasta = pastasDoMes_(sh, req.year, req.month).fotos;
   var leitura = sh.getRange('C' + l.row).getValue();
   var nome = l.label.replace(' — ', ' ') + ' ' + MESES[req.month - 1].toLowerCase() + ' ' + req.year +
     (leitura !== '' ? ' - leitura ' + String(leitura).replace('.', ',') : '') + '.jpg';
@@ -297,14 +328,6 @@ function uploadPhoto_(req) {
 
 /* ---------- faturas ---------- */
 
-function pastaFaturas_(sh) {
-  var id = idDeUrl_(urlDeFormula_(sh.getRange('F4').getFormula()));
-  if (id) return DriveApp.getFolderById(id);
-  var it = DriveApp.getFoldersByName('Faturas Casa Ponte');
-  if (!it.hasNext()) throw new Error('Não encontrei a pasta "Faturas Casa Ponte".');
-  return it.next();
-}
-
 function uploadInvoice_(req) {
   var tipo = FATURAS[req.tipo];
   if (!tipo) throw new Error('Tipo de fatura desconhecido.');
@@ -314,9 +337,7 @@ function uploadInvoice_(req) {
     sh.getRange(tipo.valor).setValue(+req.valor);
   }
   var valor = sh.getRange(tipo.valor).getValue();
-  var raiz = pastaFaturas_(sh);
-  var sub = raiz.getFoldersByName(tipo.subpasta);
-  var pasta = sub.hasNext() ? sub.next() : raiz.createFolder(tipo.subpasta);
+  var pasta = pastasDoMes_(sh, req.year, req.month).mes;
   var ext = (req.mime === 'application/pdf') ? '.pdf' : (req.mime === 'image/png' ? '.png' : (/^image\//.test(req.mime || '') ? '.jpg' : ''));
   var nome = tipo.nome + ' ' + MESES[req.month - 1].toLowerCase() + ' ' + req.year +
     (valor !== '' ? ' - ' + fixed2_(valor) + '€' : '') + ext;

@@ -90,7 +90,7 @@ fun EcraLeituras(vm: AppViewModel, d: Mes) {
     }
     if (d.pastaFotos.isNotBlank()) {
         OutlinedButton(onClick = { abrirLink(ctx, d.pastaFotos) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Folder, null); Spacer(Modifier.width(6.dp)); Text("Abrir pasta das fotos no Drive")
+            Icon(Icons.Filled.Folder, null); Spacer(Modifier.width(6.dp)); Text("Abrir fotos do mês no Drive")
         }
     }
 }
@@ -148,7 +148,7 @@ fun EcraFaturas(vm: AppViewModel, d: Mes) {
     }
     if (d.pastaFaturas.isNotBlank()) {
         OutlinedButton(onClick = { abrirLink(ctx, d.pastaFaturas) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Folder, null); Spacer(Modifier.width(6.dp)); Text("Abrir pasta das faturas no Drive")
+            Icon(Icons.Filled.Folder, null); Spacer(Modifier.width(6.dp)); Text("Abrir pasta do mês no Drive")
         }
     }
 }
@@ -435,7 +435,7 @@ fun EcraArquivo(vm: AppViewModel) {
         }
         if (d.pastaFaturas.isNotBlank()) {
             OutlinedButton(onClick = { abrirLink(ctx, d.pastaFaturas) }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Folder, null); Spacer(Modifier.width(6.dp)); Text("Abrir pasta das faturas no Drive")
+                Icon(Icons.Filled.Folder, null); Spacer(Modifier.width(6.dp)); Text("Abrir pasta do mês no Drive")
             }
         }
     }
