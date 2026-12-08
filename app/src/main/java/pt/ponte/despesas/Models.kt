@@ -151,7 +151,11 @@ fun contactosFrom(j: JSONObject): List<Contacto> {
 
 /** Resultado da leitura automática de uma fatura. */
 data class LeituraFatura(
-    val tipo: String, val total: Double?, val linhas: Map<Int, Double>, val avisos: List<String>
+    val tipo: String, val total: Double?, val linhas: Map<Int, Double>, val avisos: List<String>,
+    /** Mês e ano faturados (ex. 11 e 2026), se a fatura os indicar. */
+    val periodoMes: Int? = null, val periodoAno: Int? = null,
+    /** Leituras do contador geral que vêm na fatura da água. */
+    val contadorAnterior: Double? = null, val contadorAtual: Double? = null, val contadorConsumo: Double? = null
 ) {
     companion object {
         fun from(j: JSONObject): LeituraFatura {
@@ -159,7 +163,13 @@ data class LeituraFatura(
             val linhas = l.keys().asSequence().associate { it.toInt() to l.getDouble(it) }
             val av = j.optJSONArray("avisos")
             val avisos = if (av == null) emptyList() else (0 until av.length()).map { av.getString(it) }
-            return LeituraFatura(j.optString("tipo"), j.dbl("total"), linhas, avisos)
+            val p = j.optJSONObject("periodo")
+            val c = j.optJSONObject("leitura")
+            return LeituraFatura(
+                j.optString("tipo"), j.dbl("total"), linhas, avisos,
+                p?.optInt("mes")?.takeIf { it in 1..12 }, p?.optInt("ano")?.takeIf { it > 2000 },
+                c?.dbl("anterior"), c?.dbl("atual"), c?.dbl("consumo")
+            )
         }
     }
 }

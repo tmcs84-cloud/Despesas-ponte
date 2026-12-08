@@ -232,12 +232,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val celTotal = when (tipo) { "luz" -> "B51"; "agua" -> "B16"; else -> "B7" }
                     l.total?.let { editar(celTotal, fmtNum(it)) }
                     if (tipo == "luz") for ((row, v) in l.linhas) editar("B$row", fmtNum(v))
+                    val extra = mutableListOf<String>()
+                    var leituraPreenchida = false
+                    val d = dados
+                    // A fatura de um mês vai para a folha do mês seguinte (ex.: fatura de novembro → folha de dezembro).
+                    if (d != null && l.periodoMes != null && l.periodoAno != null) {
+                        val mEsp = if (l.periodoMes == 12) 1 else l.periodoMes + 1
+                        val aEsp = if (l.periodoMes == 12) l.periodoAno + 1 else l.periodoAno
+                        if (mEsp != d.month || aEsp != d.year) {
+                            extra += "Esta fatura é de ${MESES[l.periodoMes - 1].lowercase()} de ${l.periodoAno}; " +
+                                "costuma ir para a folha de ${MESES[mEsp - 1]} $aEsp, e estás em ${MESES[d.month - 1]} ${d.year}."
+                        }
+                    }
+                    // Água: a fatura traz as leituras do contador geral.
+                    if (tipo == "agua" && d != null && l.contadorAtual != null) {
+                        val geral = d.leituras.firstOrNull { it.row == 13 }
+                        if (geral != null) {
+                            if (geral.atual == null) {
+                                editar("C13", fmtNum(l.contadorAtual)); leituraPreenchida = true
+                            } else if (geral.atual != l.contadorAtual) {
+                                extra += "Na folha, a leitura atual da água geral é ${fmtNum(geral.atual)} m³, mas a fatura diz ${fmtNum(l.contadorAtual)} m³."
+                            }
+                            val ant = if (geral.anteriorEditavel) parseNum(valor("B13")) else geral.anterior
+                            if (ant == null && geral.anteriorEditavel && l.contadorAnterior != null) {
+                                editar("B13", fmtNum(l.contadorAnterior)); leituraPreenchida = true
+                            } else if (ant != null && l.contadorAnterior != null && ant != l.contadorAnterior) {
+                                extra += "Na folha, a leitura anterior da água geral é ${fmtNum(ant)} m³, mas a fatura diz ${fmtNum(l.contadorAnterior)} m³."
+                            }
+                        }
+                    }
                     aviso = buildString {
                         append("Fatura lida")
                         if (l.total != null) append(": ${euro(l.total)}")
                         if (l.linhas.isNotEmpty()) append(" e ${l.linhas.size} linhas preenchidas")
+                        if (leituraPreenchida) append(", com a leitura do contador geral (${fmtNum(l.contadorAtual)} m³)")
                         append(". Confirma e carrega em Guardar.")
-                        l.avisos.forEach { append("\n⚠ ").append(it) }
+                        (l.avisos + extra).forEach { append("\n⚠ ").append(it) }
                     }
                 }
             } catch (e: Exception) {

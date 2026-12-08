@@ -405,6 +405,9 @@ function parseFatura_(tipo, texto) {
   // Total a pagar (por ordem de confiança).
   var totais = [
     /Valor Total a Pagar\s*€?\s*(-?[\d.]*\d,\d{2})/i,
+    /TOTAL A PAGAR\s*€?\s*([\d.]*\d,\d{2})\s*€/,
+    /Total da Fatura\s*€?\s*([\d.]*\d,\d{2})\s*€/i,
+    /Total Faturado Per[íi]odo[^€]*?([\d.]*\d,\d{2})\s*€/i,
     /Valor desta fatura com IVA\s*€\s*([\d.]*\d,\d{2})/i,
     /Total a pagar até[^€]*€\s*([\d.]*\d,\d{2})/i,
     /Valor a Pagar\s*€?\s*([\d.]*\d,\d{2})/i,
@@ -417,6 +420,33 @@ function parseFatura_(tipo, texto) {
     if (m) res.total = numPt_(m[1]);
   }
   if (res.total === null) res.avisos.push('Não encontrei o total a pagar — escreve-o à mão.');
+
+  // Período faturado (ex.: "Novembro de 2026").
+  var per = t.match(/(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro) de (20\d{2})/i);
+  if (per) {
+    var nomes = MESES.map(function (x) { return x.toLowerCase(); });
+    res.periodo = { mes: nomes.indexOf(per[1].toLowerCase()) + 1, ano: +per[2] };
+  }
+
+  if (tipo === 'agua') {
+    // Câmara de Lamego: "LEITURA ANTERIOR … 2026/10/22 380 2026/11/21 399 19".
+    var la = t.match(/LEITURA ANTERIOR[\s\S]{0,300}?(\d{4}\/\d{2}\/\d{2})\s+(\d+(?:,\d+)?)\s+(\d{4}\/\d{2}\/\d{2})\s+(\d+(?:,\d+)?)\s+(\d+(?:,\d+)?)/i);
+    if (la) {
+      res.leitura = { dataAnterior: la[1], anterior: numPt_(la[2]), dataAtual: la[3], atual: numPt_(la[4]), consumo: numPt_(la[5]) };
+      if (res.leitura.atual - res.leitura.anterior !== res.leitura.consumo) {
+        res.avisos.push('Na fatura, ' + la[4] + ' − ' + la[2] + ' não dá o consumo de ' + la[5] + ' m³ — confirma as leituras.');
+      }
+    }
+    // Confirmação: total sem IVA + IVA = total da fatura.
+    var sIva = t.match(/Total S\/ IVA\s*([\d.]*\d,\d{2})\s*€/i), iva = t.match(/Total Iva[^)]*\)\s*([\d.]*\d,\d{2})\s*€/i);
+    if (sIva && iva && res.total !== null) {
+      var soma2 = Math.round((numPt_(sIva[1]) + numPt_(iva[1])) * 100) / 100;
+      if (Math.abs(soma2 - res.total) > 0.01) {
+        res.avisos.push('Sem IVA + IVA dá ' + fixed2_(soma2) + ' € e o total diz ' + fixed2_(res.total) + ' € — confirma o total.');
+      }
+    }
+    return res;
+  }
   if (tipo !== 'luz') return res;
 
   // Linhas da fatura da luz (valores sem IVA), para as linhas 30 a 43 da folha.
