@@ -11,7 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.text.NumberFormat
 import java.util.Locale
 
-private val PT = Locale.forLanguageTag("pt-PT")
+
 
 fun euro(v: Double?): String {
     if (v == null) return "—"
