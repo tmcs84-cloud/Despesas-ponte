@@ -2,6 +2,8 @@ name: Gerar APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,7 +14,14 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - run: cp app/build/outputs/apk/release/app-release.apk DespesasPonte.apk
       - uses: actions/upload-artifact@v4
         with:
           name: DespesasPonte-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: DespesasPonte.apk
+      - name: Publicar o APK para descarregar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app --yes --cleanup-tag || true
+          gh release create app DespesasPonte.apk --title "Despesas Ponte" --notes "Descarrega o DespesasPonte.apk e instala no telemóvel." --target ${{ github.sha }}
