@@ -57,6 +57,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Faturas lidas e por anexar, por tipo ("luz", "agua", "internet"). */
     val pendentes = mutableStateMapOf<String, FaturaPendente>()
 
+    /** Fatura que chegou por "Partilhar" / "Abrir com", à espera de saber se é luz, água ou internet. */
+    var faturaPartilhada by mutableStateOf<Uri?>(null)
+
     /** Células automáticas que desbloqueaste com o lápis para alterar à mão. */
     val desbloqueadas = mutableStateMapOf<String, Boolean>()
 

@@ -123,6 +123,45 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
     var menuAno by remember { mutableStateOf(false) }
     val porGuardar = vm.edits.size + vm.pendentes.size
 
+    // Fatura que veio de outra aplicação ("Partilhar" ou "Abrir com"): pergunta de que tipo é.
+    val ctx = LocalContext.current
+    vm.faturaPartilhada?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { vm.faturaPartilhada = null },
+            title = { Text("📎 Anexar esta fatura") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Vai para a folha de:", style = MaterialTheme.typography.bodyMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { vm.mudarMes(-1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Mês anterior") }
+                        Text("${MESES[vm.mes - 1]} ${vm.ano}", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        IconButton(onClick = { vm.mudarMes(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Mês seguinte") }
+                    }
+                    Text("(a fatura de novembro vai para a folha de dezembro)", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Que fatura é?", style = MaterialTheme.typography.bodyMedium)
+                    listOf(Triple("luz", "💡 Luz", CorLuz), Triple("agua", "💧 Água", CorAgua),
+                        Triple("internet", "🌐 Internet", CorInternet)).forEach { (tipo, nome, cor) ->
+                        Button(
+                            onClick = {
+                                vm.faturaPartilhada = null
+                                aba = Aba.Faturas
+                                vm.lerFatura(ctx, tipo, uri)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = cor,
+                                contentColor = androidx.compose.ui.graphics.Color.White),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(nome, style = MaterialTheme.typography.titleMedium) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { vm.faturaPartilhada = null }) { Text("Cancelar") } }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(

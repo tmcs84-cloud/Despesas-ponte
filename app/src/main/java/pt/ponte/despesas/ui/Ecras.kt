@@ -113,6 +113,10 @@ fun EcraFaturas(vm: AppViewModel, d: Mes) {
             "com o nome certo e a ligação na folha.",
         style = MaterialTheme.typography.bodyMedium
     )
+    Text(
+        "Dica: também podes abrir o PDF no e-mail ou nas Transferências, carregar em Partilhar e escolher Despesas Ponte.",
+        style = MaterialTheme.typography.bodySmall
+    )
     listOf(
         Triple("luz", "💡 Fatura da luz", "B51"),
         Triple("agua", "💧 Fatura da água", "B16"),
