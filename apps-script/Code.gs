@@ -377,11 +377,13 @@ function summary_(year) {
   };
 }
 
-/* Separador WhatsApp: linha 4 = T1, linha 5 = T2 (1.ª pessoa de cada casa);
-   linha 6 = T1, linha 7 = T2 (2.ª pessoa, quando a casa está arrendada a duas pessoas). */
+/* Separador WhatsApp, agrupado por casa:
+   linha 4 = T1 (1.ª pessoa), linha 5 = T1 (2.ª pessoa),
+   linha 6 = T2 (1.ª pessoa), linha 7 = T2 (2.ª pessoa).
+   (A ordem da lista abaixo é a que a aplicação espera: T1, T2, T1 2.ª, T2 2.ª.) */
 var CASAS_CONTACTOS = [
-  { casa: 'T1', pessoa: 1, row: 4 }, { casa: 'T2', pessoa: 1, row: 5 },
-  { casa: 'T1', pessoa: 2, row: 6 }, { casa: 'T2', pessoa: 2, row: 7 }
+  { casa: 'T1', pessoa: 1, row: 4 }, { casa: 'T2', pessoa: 1, row: 6 },
+  { casa: 'T1', pessoa: 2, row: 5 }, { casa: 'T2', pessoa: 2, row: 7 }
 ];
 
 function contacts_(year, ss) {
@@ -390,7 +392,7 @@ function contacts_(year, ss) {
   var vals = sh.getRange('A4:D7').getValues();
   return {
     contacts: CASAS_CONTACTOS.map(function (k, i) {
-      var r = vals[i];
+      var r = vals[k.row - 4];
       return { casa: k.casa, pessoa: k.pessoa, nome: str_(r[1]), telemovel: str_(r[2]), email: str_(r[3]) };
     })
   };
