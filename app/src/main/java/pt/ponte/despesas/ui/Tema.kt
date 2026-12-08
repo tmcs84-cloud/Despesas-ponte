@@ -30,6 +30,27 @@ private val Escuro = darkColorScheme(
     surfaceVariant = Color(0xFF22332A)
 )
 
+/* Código de cores dos campos:
+ *  - amarelo  = campo para preencher;
+ *  - cinzento = valor automático da folha, bloqueado (carrega no lápis para alterar);
+ *  - laranja  = valor automático que desbloqueaste e estás a alterar à mão. */
+data class CoresCampo(val fundo: Color, val borda: Color, val texto: Color)
+
+@Composable
+fun corPreencher() = if (isSystemInDarkTheme())
+    CoresCampo(Color(0xFF3A3212), Color(0xFFE4C04C), Color(0xFFFFF3C4))
+else CoresCampo(Color(0xFFFFF6D6), Color(0xFFD9A400), Color(0xFF2C2205))
+
+@Composable
+fun corBloqueado() = if (isSystemInDarkTheme())
+    CoresCampo(Color(0xFF2B3330), Color(0xFF5E6B66), Color(0xFFB8C4BF))
+else CoresCampo(Color(0xFFE9ECEB), Color(0xFFB5BDBA), Color(0xFF4F5A56))
+
+@Composable
+fun corDesbloqueado() = if (isSystemInDarkTheme())
+    CoresCampo(Color(0xFF45240F), Color(0xFFFF9A5A), Color(0xFFFFDCC6))
+else CoresCampo(Color(0xFFFFE6D5), Color(0xFFE06A1B), Color(0xFF3A1B05))
+
 @Composable
 fun Tema(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Escuro else Claro, content = content)

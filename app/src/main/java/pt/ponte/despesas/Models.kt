@@ -56,12 +56,14 @@ data class Mes(
         leituras.firstOrNull { it.row == row }?.let {
             if (col == 'B') return fmtNum(it.anterior)
             if (col == 'C') return fmtNum(it.atual)
+            if (col == 'D') return fmtNum(it.consumo)
         }
         linhasLuz.firstOrNull { it.row == row }?.let {
             return when (col) {
                 'A' -> if (it.nome == "Outra linha") "" else it.nome
                 'B' -> fmtNum(it.semIva)
                 'C' -> it.iva?.let { v -> fmtNum(v * 100) } ?: ""
+                'D' -> fmtNum(it.comIva)
                 'E' -> it.tipo
                 else -> ""
             }
@@ -70,6 +72,11 @@ data class Mes(
             "B7" -> fmtNum(internet)
             "B16" -> fmtNum(agua)
             "B51" -> fmtNum(faturaLuz)
+            "B47" -> fmtNum(acertoCentimos)
+            "D48" -> fmtNum(totalFixas)
+            "D49" -> fmtNum(totalConsumo)
+            "D50" -> fmtNum(totalLuzCalculado)
+            "B70" -> fmtNum(confirmacaoLuz)
             "B56" -> fmtNum(rendaT1)
             "B57" -> fmtNum(rendaT2)
             "B67" -> fmtNum(acertoT1)

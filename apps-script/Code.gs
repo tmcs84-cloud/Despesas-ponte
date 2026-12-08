@@ -72,7 +72,7 @@ function doPost(e) {
       switch (req.action) {
         case 'ping': out = { anos: anosDisponiveis_() }; break;
         case 'getMonth': out = getMonth_(req.year, req.month); break;
-        case 'save': out = save_(req.year, req.month, req.values || {}); break;
+        case 'save': out = save_(req.year, req.month, req.values || {}, req.forcar || []); break;
         case 'uploadPhoto': out = uploadPhoto_(req); break;
         case 'uploadInvoice': out = uploadInvoice_(req); break;
         case 'readInvoice': out = readInvoice_(req); break;
@@ -238,12 +238,23 @@ function celulaPermitida_(sh, a1) {
   return false;
 }
 
-function save_(year, month, values) {
+/* Valor automático que o utilizador desbloqueou com o lápis na aplicação:
+   pode substituir a fórmula, exceto as ligações (fotos e faturas). */
+function celulaDesbloqueavel_(sh, a1) {
+  var m = String(a1).match(/^([A-F])(\d+)$/);
+  if (!m) return false;
+  var row = +m[2];
+  if (row < 7 || row > 70) return false;
+  return !/HYPERLINK/i.test(sh.getRange(a1).getFormula());
+}
+
+function save_(year, month, values, forcar) {
   var ss = abrirAno_(year);
   var sh = folhaMes_(ss, month);
   var gravadas = [];
   Object.keys(values).forEach(function (a1) {
-    if (!celulaPermitida_(sh, a1)) throw new Error('A célula ' + a1 + ' não pode ser alterada pela aplicação.');
+    var forcada = (forcar || []).indexOf(a1) >= 0 && celulaDesbloqueavel_(sh, a1);
+    if (!forcada && !celulaPermitida_(sh, a1)) throw new Error('A célula ' + a1 + ' não pode ser alterada pela aplicação.');
     var val = values[a1];
     if (val === null || val === '') sh.getRange(a1).clearContent();
     else sh.getRange(a1).setValue(val);

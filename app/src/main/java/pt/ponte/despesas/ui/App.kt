@@ -202,6 +202,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (aba != Aba.Ano) LegendaCores()
                     when (aba) {
                         Aba.Leituras -> EcraLeituras(vm, d)
                         Aba.Faturas -> EcraFaturas(vm, d)
@@ -232,6 +233,17 @@ fun Seccao(titulo: String, conteudo: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+private fun coresDoCampo(c: CoresCampo) = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = c.fundo, unfocusedContainerColor = c.fundo, disabledContainerColor = c.fundo,
+    focusedBorderColor = c.borda, unfocusedBorderColor = c.borda, disabledBorderColor = c.borda,
+    focusedTextColor = c.texto, unfocusedTextColor = c.texto, disabledTextColor = c.texto,
+    focusedLabelColor = c.borda, unfocusedLabelColor = c.texto, disabledLabelColor = c.texto,
+    focusedSuffixColor = c.texto, unfocusedSuffixColor = c.texto, disabledSuffixColor = c.texto,
+    disabledTrailingIconColor = c.texto
+)
+
+/** Campo para preencher (amarelo). */
+@Composable
 fun CampoNumero(vm: AppViewModel, cell: String, label: String, modifier: Modifier = Modifier, sufixo: String = "") {
     val porGuardar = vm.edits.containsKey(cell)
     OutlinedTextField(
@@ -242,16 +254,93 @@ fun CampoNumero(vm: AppViewModel, cell: String, label: String, modifier: Modifie
         suffix = if (sufixo.isNotEmpty()) ({ Text(sufixo) }) else null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         supportingText = if (porGuardar) ({ Text("por guardar", color = MaterialTheme.colorScheme.secondary) }) else null,
+        colors = coresDoCampo(corPreencher()),
         modifier = modifier
     )
 }
 
+/** Campo de texto para preencher (amarelo). */
 @Composable
 fun CampoTexto(vm: AppViewModel, cell: String, label: String, modifier: Modifier = Modifier) {
     OutlinedTextField(
         value = vm.valor(cell), onValueChange = { vm.editar(cell, it) },
-        label = { Text(label) }, singleLine = true, modifier = modifier
+        label = { Text(label) }, singleLine = true,
+        colors = coresDoCampo(corPreencher()), modifier = modifier
     )
+}
+
+/**
+ * Valor automático da folha (cinzento, bloqueado). Ao lado tem um lápis:
+ * carregando nele (e confirmando) o campo fica laranja e pode ser alterado à mão.
+ */
+@Composable
+fun CampoBloqueado(vm: AppViewModel, cell: String, label: String, modifier: Modifier = Modifier, sufixo: String = "") {
+    val aberto = vm.desbloqueada(cell)
+    var confirmar by remember { mutableStateOf(false) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (aberto) {
+            OutlinedTextField(
+                value = vm.valor(cell),
+                onValueChange = { vm.editar(cell, it) },
+                label = { Text(label) },
+                singleLine = true,
+                suffix = if (sufixo.isNotEmpty()) ({ Text(sufixo) }) else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                supportingText = { Text("à mão — substitui a conta da folha", color = corDesbloqueado().borda) },
+                colors = coresDoCampo(corDesbloqueado()),
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { vm.bloquear(cell) }) {
+                Icon(Icons.Filled.Lock, "Voltar a bloquear", tint = corDesbloqueado().borda)
+            }
+        } else {
+            OutlinedTextField(
+                value = vm.valor(cell).ifBlank { "—" }, onValueChange = {},
+                readOnly = true, enabled = false, singleLine = true,
+                label = { Text(label) },
+                suffix = if (sufixo.isNotEmpty()) ({ Text(sufixo) }) else null,
+                trailingIcon = { Icon(Icons.Filled.Lock, null, Modifier.size(16.dp)) },
+                colors = coresDoCampo(corBloqueado()),
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { confirmar = true }) {
+                Icon(Icons.Filled.Edit, "Editar $label", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+    if (confirmar) {
+        AlertDialog(
+            onDismissRequest = { confirmar = false },
+            title = { Text("Editar \"$label\"?") },
+            text = {
+                Text("Este valor é calculado automaticamente pela folha. Se o alterares, passa a ficar o número " +
+                    "que escreveres e deixa de ser atualizado sozinho neste mês.")
+            },
+            confirmButton = { TextButton(onClick = { confirmar = false; vm.desbloquear(cell) }) { Text("Editar") } },
+            dismissButton = { TextButton(onClick = { confirmar = false }) { Text("Cancelar") } }
+        )
+    }
+}
+
+/** Legenda do código de cores. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LegendaCores() {
+    @Composable
+    fun amostra(c: CoresCampo, txt: String) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(color = c.fundo, shape = MaterialTheme.shapes.extraSmall,
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, c.borda), modifier = Modifier.size(16.dp)) {}
+            Spacer(Modifier.width(6.dp))
+            Text(txt, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        amostra(corPreencher(), "Preencher")
+        amostra(corBloqueado(), "Automático 🔒 (✏️ editar)")
+        amostra(corDesbloqueado(), "Alterado à mão")
+    }
 }
 
 @Composable

@@ -53,22 +53,20 @@ fun EcraLeituras(vm: AppViewModel, d: Mes) {
                 HorizontalDivider()
                 Text(l.label, fontWeight = FontWeight.SemiBold)
                 if (l.calculado) {
-                    Text("Calculado: geral − T1 = ${l.consumo?.let { fmtNum(it) } ?: "—"} ${l.unit}")
+                    Text("Calculado: geral − T1", style = MaterialTheme.typography.bodySmall)
+                    CampoBloqueado(vm, "D${l.row}", "Consumo", Modifier.fillMaxWidth(), l.unit)
                     return@forEach
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (l.anteriorEditavel) {
+                if (l.anteriorEditavel) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CampoNumero(vm, "B${l.row}", "Anterior", Modifier.weight(1f), l.unit)
-                    } else {
-                        OutlinedTextField(
-                            value = fmtNum(l.anterior), onValueChange = {}, readOnly = true, enabled = false,
-                            label = { Text("Anterior") }, suffix = { Text(l.unit) }, modifier = Modifier.weight(1f)
-                        )
+                        CampoNumero(vm, "C${l.row}", "Atual", Modifier.weight(1f), l.unit)
                     }
-                    CampoNumero(vm, "C${l.row}", "Atual", Modifier.weight(1f), l.unit)
+                } else {
+                    CampoBloqueado(vm, "B${l.row}", "Anterior", Modifier.fillMaxWidth(), l.unit)
+                    CampoNumero(vm, "C${l.row}", "Atual", Modifier.fillMaxWidth(), l.unit)
                 }
-                Text("Consumo: ${l.consumo?.let { fmtNum(it) + " " + l.unit } ?: "—"}",
-                    style = MaterialTheme.typography.bodyMedium)
+                CampoBloqueado(vm, "D${l.row}", "Consumo", Modifier.fillMaxWidth(), l.unit)
                 if (l.temFoto) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (l.foto.isNotBlank()) {
@@ -173,25 +171,24 @@ fun EcraLuz(vm: AppViewModel, d: Mes) {
                     CampoNumero(vm, "C${l.row}", "IVA", Modifier.weight(0.8f), "%")
                     EscolhaTipo(vm, "E${l.row}", Modifier.weight(1f))
                 }
+                CampoBloqueado(vm, "D${l.row}", "Com IVA", Modifier.fillMaxWidth(), "€")
             } else {
-                Text(l.nome, style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CampoNumero(vm, "B${l.row}", "Sem IVA", Modifier.weight(1f), "€")
-                    Column(Modifier.weight(1f)) {
-                        Text("IVA ${l.iva?.let { fmtNum(it * 100) + "%" } ?: "—"} · ${l.tipo}", style = MaterialTheme.typography.bodySmall)
-                        Text("c/ IVA: ${euro(l.comIva)}", style = MaterialTheme.typography.bodyMedium)
-                    }
+                Text("${l.nome}  ·  ${l.tipo}", style = MaterialTheme.typography.bodyMedium)
+                CampoNumero(vm, "B${l.row}", "Sem IVA", Modifier.fillMaxWidth(), "€")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CampoBloqueado(vm, "C${l.row}", "IVA", Modifier.weight(0.8f), "%")
+                    CampoBloqueado(vm, "D${l.row}", "Com IVA", Modifier.weight(1.2f), "€")
                 }
             }
         }
     }
     Seccao("Totais da luz") {
-        LinhaValor("Acerto de cêntimos (a meias)", euro(d.acertoCentimos))
-        LinhaValor("Total fixas c/ IVA", euro(d.totalFixas))
-        LinhaValor("Total consumo c/ IVA", euro(d.totalConsumo))
-        LinhaValor("TOTAL FATURA LUZ (com acerto)", euro(d.totalLuzCalculado), forte = true)
+        CampoBloqueado(vm, "B47", "Acerto de cêntimos (a meias)", Modifier.fillMaxWidth(), "€")
+        CampoBloqueado(vm, "D48", "Total fixas c/ IVA", Modifier.fillMaxWidth(), "€")
+        CampoBloqueado(vm, "D49", "Total consumo c/ IVA", Modifier.fillMaxWidth(), "€")
+        CampoBloqueado(vm, "D50", "TOTAL FATURA LUZ (com acerto)", Modifier.fillMaxWidth(), "€")
         CampoNumero(vm, "B51", "Valor da fatura da luz (total a pagar)", Modifier.fillMaxWidth(), "€")
-        LinhaValor("Confirmação: luz cobrada − fatura", euro(d.confirmacaoLuz))
+        CampoBloqueado(vm, "B70", "Confirmação: luz cobrada − fatura", Modifier.fillMaxWidth(), "€")
         d.alertas.filter { it.contains("LUZ") || it.contains("Luz") }.forEach { Alerta(it) }
     }
 }

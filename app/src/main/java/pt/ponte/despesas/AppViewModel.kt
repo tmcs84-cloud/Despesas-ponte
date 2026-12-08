@@ -57,6 +57,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Faturas lidas e por anexar, por tipo ("luz", "agua", "internet"). */
     val pendentes = mutableStateMapOf<String, FaturaPendente>()
 
+    /** Células automáticas que desbloqueaste com o lápis para alterar à mão. */
+    val desbloqueadas = mutableStateMapOf<String, Boolean>()
+
+    fun desbloqueada(cell: String) = desbloqueadas[cell] == true
+    fun desbloquear(cell: String) { desbloqueadas[cell] = true }
+    fun bloquear(cell: String) { desbloqueadas.remove(cell); edits.remove(cell) }
+
     private fun api() = Api(url.trim(), key.trim())
 
     fun guardarConfig(novoUrl: String, novaChave: String, ok: () -> Unit) {
@@ -107,6 +114,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun descartar() {
         edits.clear()
         pendentes.clear()
+        desbloqueadas.clear()
     }
 
     fun carregar() {
@@ -118,6 +126,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 dados = Mes.from(api().call("getMonth", p))
                 edits.clear()
                 pendentes.clear()
+                desbloqueadas.clear()
                 launch { carregarAno() }
                 if (anos.size <= 1) launch {
                     try {
@@ -155,7 +164,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (texto.isBlank()) return null
         if (col == 'A' || col == 'E') return texto.trim()
         val n = parseNum(texto) ?: throw IllegalArgumentException("\"$texto\" não é um número válido (${cell}).")
-        if (col == 'C' && row in 44..46) return n / 100.0 // IVA em %
+        if (col == 'C' && row in 30..46) return n / 100.0 // IVA em %
         return n
     }
 
@@ -167,9 +176,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (edits.isNotEmpty()) {
                     val values = JSONObject()
                     for ((cell, txt) in edits) values.put(cell, valorParaFolha(cell, txt) ?: JSONObject.NULL)
-                    val p = JSONObject().put("year", d.year).put("month", d.month).put("values", values)
+                    val forcar = JSONArray()
+                    edits.keys.filter { desbloqueada(it) }.forEach { forcar.put(it) }
+                    val p = JSONObject().put("year", d.year).put("month", d.month).put("values", values).put("forcar", forcar)
                     dados = Mes.from(api().call("save", p))
                     edits.clear()
+                    desbloqueadas.clear()
                 }
                 for ((tipo, f) in pendentes.toMap()) {
                     ocupado = "A anexar a fatura (${nomeTipo(tipo)}) no Drive…"
