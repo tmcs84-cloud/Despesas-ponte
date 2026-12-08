@@ -56,7 +56,7 @@ fun EcraLeituras(vm: AppViewModel, d: Mes) {
                 if (l.calculado) {
                     Text("Calculado: geral − T1", style = MaterialTheme.typography.bodySmall)
                     CampoBloqueado(vm, "D${l.row}", "Consumo", Modifier.fillMaxWidth(), l.unit)
-                    return@forEach
+                    return@forEachIndexed
                 }
                 if (l.anteriorEditavel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
