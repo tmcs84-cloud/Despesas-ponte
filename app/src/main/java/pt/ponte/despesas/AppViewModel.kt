@@ -299,7 +299,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val arr = JSONArray()
                 lista.forEach {
-                    arr.put(JSONObject().put("nome", it.nome).put("telemovel", it.telemovel).put("email", it.email))
+                    arr.put(JSONObject().put("casa", it.casa).put("pessoa", it.pessoa).put("nome", it.nome).put("telemovel", it.telemovel).put("email", it.email))
                 }
                 contactos = contactosFrom(api().call("saveContacts", JSONObject().put("year", ano).put("contacts", arr)))
                 aviso = "Contactos guardados ✅"

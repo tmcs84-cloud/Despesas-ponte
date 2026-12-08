@@ -196,9 +196,17 @@ function getMonth_(year, month) {
     faturas: faturas
   };
   var cts = contacts_(year).contacts;
+  var temDados = function (c) { return c && (c.nome || c.telemovel); };
+  var todos = function (casa, a, b) {
+    var l = [mensagemWhatsApp_(res, casa, a)];
+    if (temDados(b)) l.push(mensagemWhatsApp_(res, casa, b));
+    return l;
+  };
   res.whatsapp = {
     t1: mensagemWhatsApp_(res, 't1', cts[0]),
-    t2: mensagemWhatsApp_(res, 't2', cts[1])
+    t2: mensagemWhatsApp_(res, 't2', cts[1]),
+    t1Todos: todos('t1', cts[0], cts[2]),
+    t2Todos: todos('t2', cts[1], cts[3])
   };
   return res;
 }
@@ -348,13 +356,21 @@ function summary_(year) {
   };
 }
 
+/* Separador WhatsApp: linha 4 = T1, linha 5 = T2 (1.ª pessoa de cada casa);
+   linha 6 = T1, linha 7 = T2 (2.ª pessoa, quando a casa está arrendada a duas pessoas). */
+var CASAS_CONTACTOS = [
+  { casa: 'T1', pessoa: 1, row: 4 }, { casa: 'T2', pessoa: 1, row: 5 },
+  { casa: 'T1', pessoa: 2, row: 6 }, { casa: 'T2', pessoa: 2, row: 7 }
+];
+
 function contacts_(year, ss) {
   ss = ss || abrirAno_(year);
   var sh = ss.getSheetByName('WhatsApp');
-  var vals = sh.getRange('A4:D5').getValues();
+  var vals = sh.getRange('A4:D7').getValues();
   return {
-    contacts: vals.map(function (r) {
-      return { casa: str_(r[0]), nome: str_(r[1]), telemovel: str_(r[2]), email: str_(r[3]) };
+    contacts: CASAS_CONTACTOS.map(function (k, i) {
+      var r = vals[i];
+      return { casa: k.casa, pessoa: k.pessoa, nome: str_(r[1]), telemovel: str_(r[2]), email: str_(r[3]) };
     })
   };
 }
@@ -362,8 +378,13 @@ function contacts_(year, ss) {
 function saveContacts_(year, list) {
   var ss = abrirAno_(year);
   var sh = ss.getSheetByName('WhatsApp');
-  list.slice(0, 2).forEach(function (c, i) {
-    sh.getRange(4 + i, 2, 1, 3).setValues([[str_(c.nome), str_(c.telemovel), str_(c.email)]]);
+  list.forEach(function (c, i) {
+    var k = null;
+    CASAS_CONTACTOS.forEach(function (x) { if (x.casa === c.casa && x.pessoa === +c.pessoa) k = x; });
+    if (!k) k = CASAS_CONTACTOS[i];
+    if (!k) return;
+    if (k.pessoa === 2) sh.getRange(k.row, 1).setValue(k.casa + ' (2.ª pessoa)');
+    sh.getRange(k.row, 2, 1, 3).setValues([[str_(c.nome), str_(c.telemovel), str_(c.email)]]);
   });
   return contacts_(year, ss);
 }

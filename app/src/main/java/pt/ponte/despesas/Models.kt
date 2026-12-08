@@ -47,7 +47,7 @@ data class Mes(
     val alertas: List<String>,
     val confirmacaoLuz: Double?,
     val faturas: Map<String, Fatura>,
-    val whatsT1: Whats, val whatsT2: Whats
+    val whatsT1: List<Whats>, val whatsT2: List<Whats>
 ) {
     /** Valor atual de uma célula editável, como texto para o campo. */
     fun valorCelula(cell: String): String {
@@ -117,6 +117,12 @@ data class Mes(
             val al = j.getJSONArray("alertas")
             val w = j.getJSONObject("whatsapp")
             fun whats(o: JSONObject) = Whats(o.optString("numero"), o.optString("nome"), o.optString("texto"))
+            // Uma mensagem por pessoa da casa (o script antigo só manda a 1.ª pessoa).
+            fun todos(w: JSONObject, casa: String): List<Whats> {
+                val arr = w.optJSONArray(casa + "Todos")
+                return if (arr != null && arr.length() > 0) (0 until arr.length()).map { whats(arr.getJSONObject(it)) }
+                else listOf(whats(w.getJSONObject(casa)))
+            }
             val pastas = j.optJSONObject("pastas") ?: JSONObject()
             return Mes(
                 j.getInt("year"), j.getInt("month"), j.getString("mes"),
@@ -129,7 +135,7 @@ data class Mes(
                 casa(j.getJSONObject("t1")), casa(j.getJSONObject("t2")), casa(j.getJSONObject("total")),
                 (0 until al.length()).map { al.getString(it) },
                 j.dbl("confirmacaoLuz"), faturas,
-                whats(w.getJSONObject("t1")), whats(w.getJSONObject("t2"))
+                todos(w, "t1"), todos(w, "t2")
             )
         }
     }
@@ -146,13 +152,20 @@ fun resumoFrom(j: JSONObject): List<LinhaResumo> {
     }
 }
 
-data class Contacto(val casa: String, val nome: String, val telemovel: String, val email: String)
+/** Contacto de um inquilino. Cada casa pode ter duas pessoas (pessoa 1 e 2). */
+data class Contacto(val casa: String, val nome: String, val telemovel: String, val email: String, val pessoa: Int = 1)
 
+/** Devolve sempre 4 contactos, por esta ordem: T1 (1.ª), T2 (1.ª), T1 (2.ª), T2 (2.ª). */
 fun contactosFrom(j: JSONObject): List<Contacto> {
     val a = j.getJSONArray("contacts")
-    return (0 until a.length()).map {
+    val lidos = (0 until a.length()).map {
         val o = a.getJSONObject(it)
-        Contacto(o.optString("casa"), o.optString("nome"), o.optString("telemovel"), o.optString("email"))
+        Contacto(o.optString("casa").take(2).ifBlank { if (it % 2 == 0) "T1" else "T2" },
+            o.optString("nome"), o.optString("telemovel"), o.optString("email"),
+            o.optInt("pessoa", if (it < 2) 1 else 2))
+    }
+    return listOf("T1" to 1, "T2" to 1, "T1" to 2, "T2" to 2).map { (casa, p) ->
+        lidos.firstOrNull { it.casa == casa && it.pessoa == p } ?: Contacto(casa, "", "", "", p)
     }
 }
 

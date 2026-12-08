@@ -274,29 +274,35 @@ private fun TabelaCasas(t1: Casa, t2: Casa, tot: Casa) {
 }
 
 @Composable
-private fun CartaoWhatsApp(casa: String, c: Casa, w: Whats) {
+private fun CartaoWhatsApp(casa: String, c: Casa, pessoas: List<Whats>) {
     val ctx = LocalContext.current
-    Seccao("📲 $casa${if (w.nome.isNotBlank()) " — " + w.nome else ""}: ${euro(c.total)}") {
-        Text(w.texto, style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    if (w.numero.isBlank()) {
-                        Toast.makeText(ctx, "Põe o número do $casa no separador Ano > Contactos.", Toast.LENGTH_LONG).show()
-                    } else {
-                        abrirLink(ctx, "https://wa.me/${w.numero}?text=" + Uri.encode(w.texto))
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFF25D366),
-                    contentColor = androidx.compose.ui.graphics.Color.White)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text("Enviar ao $casa")
+    val nomes = pessoas.map { it.nome }.filter { it.isNotBlank() }.joinToString(" e ")
+    Seccao("📲 $casa${if (nomes.isNotBlank()) " — $nomes" else ""}: ${euro(c.total)}") {
+        pessoas.firstOrNull()?.let { Text(it.texto, style = MaterialTheme.typography.bodySmall) }
+        // Um botão por pessoa da casa (cada mensagem começa com o nome dessa pessoa).
+        pessoas.forEach { w ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        if (w.numero.isBlank()) {
+                            Toast.makeText(ctx, "Põe o telemóvel de ${w.nome.ifBlank { "quem vive no $casa" }} no separador Ano > Contactos.",
+                                Toast.LENGTH_LONG).show()
+                        } else {
+                            abrirLink(ctx, "https://wa.me/${w.numero}?text=" + Uri.encode(w.texto))
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFF25D366),
+                        contentColor = androidx.compose.ui.graphics.Color.White),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                    Text("Enviar a ${w.nome.ifBlank { casa }}", maxLines = 1)
+                }
+                OutlinedButton(onClick = {
+                    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, w.texto)
+                    ctx.startActivity(Intent.createChooser(i, "Partilhar contas"))
+                }) { Text("Partilhar…") }
             }
-            OutlinedButton(onClick = {
-                val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, w.texto)
-                ctx.startActivity(Intent.createChooser(i, "Partilhar contas"))
-            }) { Text("Partilhar…") }
         }
     }
 }
@@ -466,9 +472,19 @@ private fun Contactos(vm: AppViewModel) {
     Seccao("👥 Contactos dos inquilinos") {
         Text("Usados nas mensagens de WhatsApp. O e-mail Google é quem pode abrir as faturas e as fotos no Drive.",
             style = MaterialTheme.typography.bodySmall)
-        lista.forEachIndexed { i, c ->
-            HorizontalDivider()
-            Text(c.casa, fontWeight = FontWeight.SemiBold)
+        // Mostra por casa: T1 (1.ª e 2.ª pessoa), depois T2 (1.ª e 2.ª pessoa).
+        val ordem = lista.indices.sortedWith(compareBy({ lista[it].casa }, { lista[it].pessoa }))
+        ordem.forEach { i ->
+            val c = lista[i]
+            if (c.pessoa == 1) {
+                HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
+                Text("🏠 ${c.casa}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary)
+            } else {
+                HorizontalDivider()
+            }
+            Text(if (c.pessoa == 1) "1.ª pessoa" else "2.ª pessoa (se a casa estiver arrendada a duas pessoas)",
+                fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             fun muda(n: Contacto) { lista = lista.toMutableList().also { it[i] = n } }
             OutlinedTextField(c.nome, { muda(c.copy(nome = it)) }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(c.telemovel, { muda(c.copy(telemovel = it)) }, label = { Text("Telemóvel") }, singleLine = true,
