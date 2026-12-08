@@ -19,7 +19,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee build.log
+      - name: Publicar o registo do erro
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -E "^e: |error:|What went wrong" -A3 build.log > erros.txt || true
+          tail -n 120 build.log >> erros.txt
+          gh release delete alojamento-erro --yes --cleanup-tag || true
+          gh release create alojamento-erro erros.txt --title "Erro ao gerar" --notes "Registo do erro" --target ${{ github.sha }} --prerelease
       - run: cp app/build/outputs/apk/release/app-release.apk AlojamentoLocal.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -29,5 +41,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release delete alojamento-erro --yes --cleanup-tag || true
           gh release delete alojamento --yes --cleanup-tag || true
           gh release create alojamento AlojamentoLocal.apk --title "Alojamento Local" --notes "Descarrega o AlojamentoLocal.apk e instala no telemóvel." --target ${{ github.sha }}
