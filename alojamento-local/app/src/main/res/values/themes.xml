@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AlojamentoLocal" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#7A2430</item>
+    </style>
+    <color name="ic_bg">#7A2430</color>
+</resources>

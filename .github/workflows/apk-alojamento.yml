@@ -1,0 +1,33 @@
+name: Gerar APK Alojamento Local
+on:
+  push:
+    paths:
+      - 'alojamento-local/**'
+      - '.github/workflows/apk-alojamento.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: alojamento-local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - run: cp app/build/outputs/apk/release/app-release.apk AlojamentoLocal.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlojamentoLocal-apk
+          path: alojamento-local/AlojamentoLocal.apk
+      - name: Publicar o APK para descarregar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete alojamento --yes --cleanup-tag || true
+          gh release create alojamento AlojamentoLocal.apk --title "Alojamento Local" --notes "Descarrega o AlojamentoLocal.apk e instala no telemóvel." --target ${{ github.sha }}
