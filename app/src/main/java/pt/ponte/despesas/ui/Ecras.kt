@@ -44,14 +44,15 @@ import pt.ponte.despesas.fmtNum
 fun EcraLeituras(vm: AppViewModel, d: Mes) {
     val ctx = LocalContext.current
     listOf("agua" to "💧 Água — leituras", "luz" to "💡 Luz — leituras").forEach { (tipo, titulo) ->
-        Seccao(titulo) {
+        val cor = corDoTipo(tipo)
+        Seccao(titulo, cor) {
             if (d.month == 1) Text(
                 "Em janeiro, a leitura anterior é a leitura final de dezembro do ano passado.",
                 style = MaterialTheme.typography.bodySmall
             )
-            d.leituras.filter { it.tipo == tipo }.forEach { l ->
-                HorizontalDivider()
-                Text(l.label, fontWeight = FontWeight.SemiBold)
+            d.leituras.filter { it.tipo == tipo }.forEachIndexed { i, l ->
+                if (i > 0) HorizontalDivider(thickness = 1.5.dp, color = cor.copy(alpha = 0.45f))
+                Text(l.label, fontWeight = FontWeight.Bold, color = cor, style = MaterialTheme.typography.titleSmall)
                 if (l.calculado) {
                     Text("Calculado: geral − T1", style = MaterialTheme.typography.bodySmall)
                     CampoBloqueado(vm, "D${l.row}", "Consumo", Modifier.fillMaxWidth(), l.unit)
@@ -81,7 +82,7 @@ fun EcraLeituras(vm: AppViewModel, d: Mes) {
                 }
             }
             if (tipo == "luz") {
-                HorizontalDivider()
+                HorizontalDivider(thickness = 1.5.dp, color = cor.copy(alpha = 0.45f))
                 LinhaValor("Diferença geral − T1 − T2", d.difLuzTexto())
                 Alerta(d.alertaLuzLeituras)
             }
@@ -117,7 +118,7 @@ fun EcraFaturas(vm: AppViewModel, d: Mes) {
         Triple("agua", "💧 Fatura da água", "B16"),
         Triple("internet", "🌐 Fatura da internet", "B7")
     ).forEach { (tipo, titulo, cell) ->
-        Seccao(titulo) {
+        Seccao(titulo, corDoTipo(tipo)) {
             CampoNumero(vm, cell, "Total a pagar (como vem na fatura)", Modifier.fillMaxWidth(), "€")
             val url = d.faturas[tipo]?.url.orEmpty()
             val pend = vm.pendentes[tipo]
@@ -160,7 +161,7 @@ private fun EscolherFatura(texto: String, aoEscolher: (Uri) -> Unit) {
 
 @Composable
 fun EcraLuz(vm: AppViewModel, d: Mes) {
-    Seccao("💡 Linhas da fatura da luz (valores SEM IVA)") {
+    Seccao("💡 Linhas da fatura da luz (valores SEM IVA)", CorLuz) {
         Text("Se leste a fatura no separador Faturas, isto já vem preenchido.", style = MaterialTheme.typography.bodySmall)
         d.linhasLuz.forEach { l ->
             HorizontalDivider()
@@ -182,7 +183,7 @@ fun EcraLuz(vm: AppViewModel, d: Mes) {
             }
         }
     }
-    Seccao("Totais da luz") {
+    Seccao("💡 Totais da luz", CorLuz) {
         CampoBloqueado(vm, "B47", "Acerto de cêntimos (a meias)", Modifier.fillMaxWidth(), "€")
         CampoBloqueado(vm, "D48", "Total fixas c/ IVA", Modifier.fillMaxWidth(), "€")
         CampoBloqueado(vm, "D49", "Total consumo c/ IVA", Modifier.fillMaxWidth(), "€")
@@ -243,10 +244,11 @@ fun EcraContas(vm: AppViewModel, d: Mes) {
 @Composable
 private fun TabelaCasas(t1: Casa, t2: Casa, tot: Casa) {
     @Composable
-    fun linha(n: String, a: Double?, b: Double?, c: Double?, forte: Boolean = false) {
-        val w = if (forte) FontWeight.Bold else FontWeight.Normal
+    fun linha(n: String, a: Double?, b: Double?, c: Double?, forte: Boolean = false,
+              cor: androidx.compose.ui.graphics.Color? = null) {
+        val w = if (forte || cor != null) FontWeight.Bold else FontWeight.Normal
         Row(Modifier.fillMaxWidth()) {
-            Text(n, Modifier.weight(1.4f), fontWeight = w)
+            Text(n, Modifier.weight(1.4f), fontWeight = w, color = cor ?: androidx.compose.ui.graphics.Color.Unspecified)
             Text(euro(a), Modifier.weight(1f), textAlign = TextAlign.End, fontWeight = w)
             Text(euro(b), Modifier.weight(1f), textAlign = TextAlign.End, fontWeight = w)
             Text(euro(c), Modifier.weight(1f), textAlign = TextAlign.End, fontWeight = w)
@@ -258,9 +260,9 @@ private fun TabelaCasas(t1: Casa, t2: Casa, tot: Casa) {
             Text(it, Modifier.weight(1f), textAlign = TextAlign.End, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
     }
-    linha("Eletricidade", t1.luz, t2.luz, tot.luz)
-    linha("Água", t1.agua, t2.agua, tot.agua)
-    linha("Internet", t1.internet, t2.internet, tot.internet)
+    linha("💡 Eletricidade", t1.luz, t2.luz, tot.luz, cor = CorLuz)
+    linha("💧 Água", t1.agua, t2.agua, tot.agua, cor = CorAgua)
+    linha("🌐 Internet", t1.internet, t2.internet, tot.internet, cor = CorInternet)
     linha("Renda", t1.renda, t2.renda, tot.renda)
     linha("Acerto mês ant.", t1.acerto, t2.acerto, tot.acerto)
     HorizontalDivider()
@@ -411,7 +413,7 @@ fun EcraArquivo(vm: AppViewModel) {
         listOf("luz" to "💡 Luz", "agua" to "💧 Água", "internet" to "🌐 Internet").forEach { (tipo, nome) ->
             val f = d.faturas[tipo]
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("$nome: ${euro(f?.valor)}", Modifier.weight(1f))
+                Text("$nome: ${euro(f?.valor)}", Modifier.weight(1f), color = corDoTipo(tipo), fontWeight = FontWeight.SemiBold)
                 if (!f?.url.isNullOrBlank()) {
                     TextButton(onClick = { abrirLink(ctx, f!!.url) }) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Abrir")

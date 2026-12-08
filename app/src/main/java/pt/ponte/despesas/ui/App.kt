@@ -7,6 +7,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -221,7 +222,27 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
 /* ---------------- peças comuns ---------------- */
 
 @Composable
-fun Seccao(titulo: String, conteudo: @Composable ColumnScope.() -> Unit) {
+fun Seccao(titulo: String, cor: androidx.compose.ui.graphics.Color? = null, conteudo: @Composable ColumnScope.() -> Unit) {
+    if (cor != null) {
+        // Secção de um tipo de despesa (água, luz, internet): faixa de cor no título e moldura da mesma cor.
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = androidx.compose.foundation.BorderStroke(2.dp, cor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            modifier = Modifier.padding(top = 10.dp)
+        ) {
+            Surface(color = cor, modifier = Modifier.fillMaxWidth()) {
+                Text(titulo, Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    color = androidx.compose.ui.graphics.Color.White)
+            }
+            Column(
+                Modifier.fillMaxWidth().background(cor.copy(alpha = 0.06f)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) { conteudo() }
+        }
+        return
+    }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

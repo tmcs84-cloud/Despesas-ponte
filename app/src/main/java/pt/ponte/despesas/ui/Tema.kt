@@ -51,6 +51,17 @@ fun corDesbloqueado() = if (isSystemInDarkTheme())
     CoresCampo(Color(0xFF45240F), Color(0xFFFF9A5A), Color(0xFFFFDCC6))
 else CoresCampo(Color(0xFFFFE6D5), Color(0xFFE06A1B), Color(0xFF3A1B05))
 
+/* Cor de cada tipo de despesa, para separar bem as secções. */
+val CorAgua = Color(0xFF1C6FB5)
+val CorLuz = Color(0xFFD08A00)
+val CorInternet = Color(0xFF6B45B8)
+
+fun corDoTipo(tipo: String): Color = when (tipo) {
+    "agua" -> CorAgua
+    "luz" -> CorLuz
+    else -> CorInternet
+}
+
 @Composable
 fun Tema(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Escuro else Claro, content = content)
