@@ -156,6 +156,9 @@ function doPost(e) {
         case 'previsto': out = previsto_(req); break;
         default: throw new Error('Ação desconhecida: ' + req.action);
       }
+      if (req.action !== 'ping' && req.action !== 'tudo' && req.action !== 'previsto' && req.action !== 'valorHora') {
+        refazerFormulas_(registos_());
+      }
       out.ok = true;
       return json_(out);
     } finally {
@@ -223,19 +226,26 @@ function tudo_() {
   var last = sh.getLastRow();
   var dias = [];
   if (last >= 2) {
+    // A coluna das horas vem como texto ("9:00"): lida como valor, o Google devolve uma data de 1899.
+    var horasTxt = sh.getRange(2, C.horas, last - 1, 1).getDisplayValues();
     sh.getRange(2, 1, last - 1, CAB.length).getValues().forEach(function (r, i) {
       var d = dataTxt_(r[C.data - 1]);
       if (!d) return;
       dias.push({
         row: i + 2, data: d,
         me: hora_(r[C.me - 1]), ms: hora_(r[C.ms - 1]), te: hora_(r[C.te - 1]), ts: hora_(r[C.ts - 1]),
-        minutos: Math.round((num_(r[C.horas - 1]) || 0) * 1440),
+        minutos: minutosTxt_(horasTxt[i][0]),
         valorHora: num_(r[C.valorHora - 1]), recebido: num_(r[C.recebido - 1]) || 0,
         notas: str_(r[C.notas - 1])
       });
     });
   }
   return { dias: dias, pagamentos: lerPagamentos_(), previstos: lerPrevistos_(), valorHora: valorPadrao_(), folha: livro_().getUrl() };
+}
+
+function minutosTxt_(t) {
+  var m = String(t || '').trim().match(/^(\d+):(\d{2})/);
+  return m ? (+m[1]) * 60 + (+m[2]) : 0;
 }
 
 /* ---------- escrita ---------- */
@@ -254,13 +264,9 @@ function escreverLinha_(sh, row, d, me, ms, te, ts, vh, rec, notas, minsDiretos)
   sh.getRange(row, 1, 1, CAB.length).setValues([[
     dt, DIAS[dt.getDay()], me, ms, te, ts, mins / 1440, vh, '', rec, '', '', notas
   ]]);
-  // As fórmulas vão com setFormula (sintaxe inglesa, sempre válida). Com setValues
-  // a folha em português (pt_PT) lia as vírgulas como decimais e dava #ERROR!.
+  // Fórmulas sem vírgulas nem ponto e vírgula: funcionam em qualquer idioma da folha.
   sh.getRange(row, C.valor).setFormula('=G' + row + '*24*H' + row);
-  sh.getRange(row, C.falta, 1, 2).setFormulas([[
-    '=MAX(0,I' + row + '-J' + row + ')',
-    '=IF(I' + row + '<=0,"",IF(J' + row + '>=I' + row + '-0.005,"Pago",IF(J' + row + '>0,"Parcial","Por pagar")))'
-  ]]);
+  sh.getRange(row, C.falta).setFormula('=(I' + row + '-J' + row + ')*(I' + row + '>J' + row + ')');
 }
 
 function ordenar_(sh) {
@@ -297,19 +303,23 @@ function guardarDia_(req) {
 }
 
 function refazerFormulas_(sh) {
+  sh = sh || registos_();
   var last = sh.getLastRow();
   if (last < 2) return;
-  var f = [];
+  var f = [], g = [];
   for (var r = 2; r <= last; r++) {
     f.push(['=G' + r + '*24*H' + r]);
+    g.push(['=(I' + r + '-J' + r + ')*(I' + r + '>J' + r + ')']);
   }
   sh.getRange(2, C.valor, last - 1, 1).setFormulas(f);
-  var g = [];
-  for (var r2 = 2; r2 <= last; r2++) {
-    g.push(['=MAX(0,I' + r2 + '-J' + r2 + ')',
-      '=IF(I' + r2 + '<=0,"",IF(J' + r2 + '>=I' + r2 + '-0.005,"Pago",IF(J' + r2 + '>0,"Parcial","Por pagar")))']);
-  }
-  sh.getRange(2, C.falta, last - 1, 2).setFormulas(g);
+  sh.getRange(2, C.falta, last - 1, 1).setFormulas(g);
+  SpreadsheetApp.flush();
+  // O estado vai como texto (as fórmulas com IF davam #ERROR! na folha em português).
+  var v = sh.getRange(2, C.valor, last - 1, 2).getValues();
+  sh.getRange(2, C.estado, last - 1, 1).setValues(v.map(function (x) {
+    var val = num_(x[0]) || 0, rec = num_(x[1]) || 0;
+    return [val <= 0 ? '' : rec >= val - 0.005 ? 'Pago' : rec > 0 ? 'Parcial' : 'Por pagar'];
+  }));
 }
 
 function apagarDia_(req) {
