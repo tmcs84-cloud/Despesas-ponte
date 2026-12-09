@@ -311,6 +311,7 @@ private fun CelulaDia(d: LocalDate, dia: Dia?, hoje: Boolean, modifier: Modifier
     ) {
         Text("${d.dayOfMonth}", color = texto, fontWeight = if (hoje) FontWeight.Bold else FontWeight.Normal)
         if (dia != null) Text(horasTxt(dia.minutos), color = texto, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (dia != null && dia.notas.isNotBlank()) Icon(Icons.Filled.EditNote, "Tem notas", tint = texto, modifier = Modifier.size(12.dp))
     }
 }
 
@@ -584,10 +585,19 @@ private fun EditorDia(vm: AppViewModel, inicial: Dia) {
                 }
             }
 
-            OutlinedTextField(
-                notas, { notas = it }, label = { Text("Notas (opcional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-            )
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.EditNote, null); Spacer(Modifier.width(8.dp))
+                        Text("Notas do dia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedTextField(
+                        notas, { notas = it }, placeholder = { Text("Escreve o que quiseres sobre este dia…") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 4,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    )
+                }
+            }
 
             Button(onClick = { vm.guardar(atual) }, enabled = podeGuardar, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Icon(Icons.Filled.Check, null); Spacer(Modifier.width(8.dp)); Text("Guardar")
