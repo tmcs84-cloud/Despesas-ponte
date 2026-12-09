@@ -25,6 +25,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var dias by mutableStateOf<List<Dia>>(emptyList())
         private set
+    var pagamentos by mutableStateOf<List<Pagamento>>(emptyList())
+        private set
     var valorHora by mutableStateOf(prefs.getFloat("valorHora", 10f).toDouble())
         private set
     var urlFolha by mutableStateOf(prefs.getString("folha", "") ?: "")
@@ -80,6 +82,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun aplicar(r: JSONObject) {
         val a = r.optJSONArray("dias") ?: JSONArray()
         dias = (0 until a.length()).map { Dia.from(a.getJSONObject(it)) }
+        val p = r.optJSONArray("pagamentos") ?: JSONArray()
+        pagamentos = (0 until p.length()).map { Pagamento.from(p.getJSONObject(it)) }.sortedByDescending { it.data }
         valorHora = r.optDouble("valorHora", valorHora)
         urlFolha = r.optString("folha", urlFolha)
         prefs.edit().putFloat("valorHora", valorHora.toFloat()).putString("folha", urlFolha).apply()
@@ -135,6 +139,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun mudarValorHora(v: Double) {
         executar("A guardar…", "valorHora", JSONObject().put("valor", v),
             "Valor por hora: ${euros(v)}. Vale para os dias novos.", fechar = false)
+    }
+
+    /** Pagamentos que tocaram num dia: (data do pagamento, quanto foi para esse dia). */
+    fun pagamentosDoDia(data: String) = pagamentos.mapNotNull { p ->
+        p.partes.firstOrNull { it.first == data }?.let { p to it.second }
+    }
+
+    fun registarPagamento(valor: Double, data: LocalDate, notas: String) {
+        val p = JSONObject().put("valor", valor).put("data", data.toString()).put("notas", notas)
+        executar("A registar o pagamento…", "registarPagamento", p,
+            "Pagamento de ${euros(valor)} registado.", fechar = false)
+    }
+
+    fun apagarPagamento(p: Pagamento) {
+        executar("A anular o pagamento…", "apagarPagamento", JSONObject().put("row", p.row),
+            "Pagamento anulado. Os dias voltaram a ficar como estavam.", fechar = false)
     }
 
     fun pagarMes(m: YearMonth) {

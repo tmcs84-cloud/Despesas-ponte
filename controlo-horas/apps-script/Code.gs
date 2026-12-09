@@ -151,6 +151,8 @@ function doPost(e) {
         case 'apagarDia': out = apagarDia_(req); break;
         case 'valorHora': out = valorHora_(req); break;
         case 'pagarMes': out = pagarMes_(req); break;
+        case 'registarPagamento': out = registarPagamento_(req); break;
+        case 'apagarPagamento': out = apagarPagamento_(req); break;
         default: throw new Error('Ação desconhecida: ' + req.action);
       }
       out.ok = true;
@@ -232,7 +234,7 @@ function tudo_() {
       });
     });
   }
-  return { dias: dias, valorHora: valorPadrao_(), folha: livro_().getUrl() };
+  return { dias: dias, pagamentos: lerPagamentos_(), valorHora: valorPadrao_(), folha: livro_().getUrl() };
 }
 
 /* ---------- escrita ---------- */
@@ -317,6 +319,98 @@ function valorHora_(req) {
   var v = num_(req.valor);
   if (v === null || v < 0) throw new Error('Valor por hora inválido.');
   livro_().getSheetByName('Definições').getRange('B1').setValue(v);
+  return tudo_();
+}
+
+/* ---------- pagamentos do patrão ----------
+ * Cada pagamento fica numa linha do separador "Pagamentos" e é repartido pelos
+ * dias por pagar, do mais antigo para o mais recente. A coluna "Repartição"
+ * guarda quanto foi para cada dia (aaaa-mm-dd=valor;...) para se poder anular. */
+
+var CAB_PAG = ['Data do pagamento', 'Valor', 'Notas', 'Dias pagos', 'Sobrou', 'Repartição'];
+
+function folhaPagamentos_() {
+  var ss = livro_();
+  var sh = ss.getSheetByName('Pagamentos');
+  if (sh) return sh;
+  sh = ss.insertSheet('Pagamentos', 1);
+  sh.getRange(1, 1, 1, CAB_PAG.length).setValues([CAB_PAG]).setFontWeight('bold')
+    .setBackground('#1F4E5F').setFontColor('#FFFFFF');
+  sh.setFrozenRows(1);
+  sh.getRange('A:A').setNumberFormat('dd/mm/yyyy');
+  sh.getRange('B:B').setNumberFormat('#,##0.00 €');
+  sh.getRange('E:E').setNumberFormat('#,##0.00 €');
+  sh.getRange('F:F').setNumberFormat('@');
+  sh.setColumnWidths(1, CAB_PAG.length, 120);
+  sh.setColumnWidth(4, 320);
+  sh.setColumnWidth(6, 260);
+  return sh;
+}
+
+function lerPagamentos_() {
+  var sh = livro_().getSheetByName('Pagamentos');
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, CAB_PAG.length).getValues().map(function (r, i) {
+    return {
+      row: i + 2, data: dataTxt_(r[0]), valor: num_(r[1]) || 0, notas: str_(r[2]),
+      sobrou: num_(r[4]) || 0, reparticao: str_(r[5])
+    };
+  }).filter(function (p) { return p.data; });
+}
+
+function centimos_(v) { return Math.round(v * 100); }
+
+function registarPagamento_(req) {
+  var valor = num_(req.valor);
+  if (valor === null || valor <= 0) throw new Error('Mete o valor que recebeste.');
+  var dataPag = str_(req.data);
+  data_(dataPag);
+  var sh = registos_();
+  var last = sh.getLastRow();
+  var resto = centimos_(valor);
+  var partes = [], textos = [];
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, CAB.length).getValues();
+    // dias por ordem de data (a folha já está ordenada, mas por segurança)
+    var linhas = vals.map(function (r, i) { return { r: r, row: i + 2, d: dataTxt_(r[0]) }; })
+      .filter(function (x) { return x.d; })
+      .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+    for (var k = 0; k < linhas.length && resto > 0; k++) {
+      var x = linhas[k];
+      var mins = Math.round((num_(x.r[C.horas - 1]) || 0) * 1440);
+      var devido = centimos_(mins / 60 * (num_(x.r[C.valorHora - 1]) || 0));
+      var rec = centimos_(num_(x.r[C.recebido - 1]) || 0);
+      var falta = devido - rec;
+      if (falta <= 0) continue;
+      var poe = Math.min(falta, resto);
+      sh.getRange(x.row, C.recebido).setValue((rec + poe) / 100);
+      resto -= poe;
+      partes.push(x.d + '=' + (poe / 100));
+      var p = x.d.split('-');
+      textos.push(p[2] + '/' + p[1] + ': ' + (poe / 100).toFixed(2).replace('.', ',') + ' €' + (poe < falta ? ' (parte)' : ''));
+    }
+  }
+  var ps = folhaPagamentos_();
+  ps.appendRow([data_(dataPag), valor, str_(req.notas), textos.join(' · ') || '—', resto / 100, partes.join(';')]);
+  return tudo_();
+}
+
+/* Anula um pagamento: tira de cada dia o que lá tinha sido posto. */
+function apagarPagamento_(req) {
+  var ps = folhaPagamentos_();
+  var row = +req.row || 0;
+  if (row < 2 || row > ps.getLastRow()) throw new Error('Esse pagamento já não está na folha.');
+  var rep = str_(ps.getRange(row, 6).getValue());
+  var sh = registos_();
+  rep.split(';').forEach(function (s) {
+    var m = s.match(/^(\d{4}-\d{2}-\d{2})=([\d.]+)$/);
+    if (!m) return;
+    var r = linhaDaData_(sh, m[1]);
+    if (!r) return;
+    var rec = centimos_(num_(sh.getRange(r, C.recebido).getValue()) || 0);
+    sh.getRange(r, C.recebido).setValue(Math.max(0, rec - centimos_(+m[2])) / 100);
+  });
+  ps.deleteRow(row);
   return tudo_();
 }
 

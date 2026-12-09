@@ -130,6 +130,8 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var mudarValor by remember { mutableStateOf(false) }
     var confirmarPago by remember { mutableStateOf(false) }
+    var receber by remember { mutableStateOf(false) }
+    var anular by remember { mutableStateOf<Pagamento?>(null) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.aviso) {
         vm.aviso?.let {
@@ -185,9 +187,16 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     IconButton(onClick = { vm.mes = mes.plusMonths(1) }) { Icon(Icons.Filled.ChevronRight, "Mês seguinte") }
                 }
                 CartaoTotais("Total do mês", t, destaque = true)
+                val faltaTudo = arred(vm.dias.sumOf { it.falta })
+                Button(onClick = { receber = true }, enabled = faltaTudo > 0.0,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CorPago)) {
+                    Icon(Icons.Filled.Payments, null); Spacer(Modifier.width(8.dp)); Text("Recebi um pagamento")
+                }
                 Calendario(vm, mes)
                 Legenda()
                 Semanas(vm, mes)
+                ListaPagamentos(vm, mes) { anular = it }
                 if (t.falta > 0.0) {
                     OutlinedButton(onClick = { confirmarPago = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.DoneAll, null); Spacer(Modifier.width(8.dp)); Text("Marcar o mês todo como pago")
@@ -196,6 +205,16 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                 Spacer(Modifier.height(88.dp))
             }
         }
+    }
+    if (receber) DialogoPagamento(vm, fechar = { receber = false })
+    anular?.let { p ->
+        AlertDialog(
+            onDismissRequest = { anular = null },
+            title = { Text("Anular este pagamento?") },
+            text = { Text("O pagamento de ${euros(p.valor)} sai e os dias que ele pagou voltam a ficar por pagar.") },
+            confirmButton = { TextButton(onClick = { anular = null; vm.apagarPagamento(p) }) { Text("Anular", color = CorPorPagar) } },
+            dismissButton = { TextButton(onClick = { anular = null }) { Text("Cancelar") } }
+        )
     }
     if (mudarValor) DialogoValorHora(vm.valorHora, fechar = { mudarValor = false }) { vm.mudarValorHora(it) }
     if (confirmarPago) {
@@ -342,6 +361,104 @@ private fun Semanas(vm: AppViewModel, mes: YearMonth) {
     }
 }
 
+private fun nomeDia(d: LocalDate) =
+    d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, PT).replaceFirstChar { it.uppercase() }
+
+/** Recebi dinheiro: mete o valor e vê logo que dias ficam pagos. */
+@Composable
+private fun DialogoPagamento(vm: AppViewModel, fechar: () -> Unit) {
+    var txt by remember { mutableStateOf("") }
+    var notas by remember { mutableStateOf("") }
+    var data by remember { mutableStateOf(LocalDate.now()) }
+    val v = numero(txt)
+    val (partes, sobra) = repartir(vm.dias, v ?: 0.0)
+    val faltaTudo = arred(vm.dias.sumOf { it.falta })
+    Dialog(onDismissRequest = fechar) {
+        Card {
+            Column(
+                Modifier.padding(20.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Recebi um pagamento", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("Em dívida: ${euros(faltaTudo)}. O dinheiro paga primeiro os dias mais antigos.",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(txt, { txt = it }, label = { Text("Quanto recebeste (€)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                CampoData(data) { data = it }
+                OutlinedTextField(notas, { notas = it }, label = { Text("Nota (ex.: dinheiro, transferência)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (partes.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Fica assim:", fontWeight = FontWeight.SemiBold)
+                    partes.forEach { p ->
+                        val d = p.dia.dData!!
+                        val resto = arred(p.dia.falta - p.poe)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape)
+                                .background(corEstado(if (p.ficaPago) Estado.Pago else Estado.Parcial)))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("${nomeDia(d)}, ${dataCurta(d)} · ${horasTxt(p.dia.minutos)}", fontWeight = FontWeight.Medium)
+                                Text(if (p.ficaPago) "Fica pago" else "Fica a faltar ${euros(resto)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (p.ficaPago) CorPago else CorParcial)
+                            }
+                            Text(euros(p.poe), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    val depois = arred(faltaTudo - (v ?: 0.0) + sobra)
+                    LinhaValor("Continua em dívida", euros(depois), forte = true,
+                        cor = if (depois > 0) CorPorPagar else CorPago)
+                    if (sobra > 0) Text("Recebeste ${euros(sobra)} a mais do que estava em dívida.",
+                        color = CorParcial, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = fechar) { Text("Cancelar") }
+                    Button(enabled = v != null && v > 0, onClick = {
+                        fechar(); vm.registarPagamento(v!!, data, notas.trim())
+                    }) { Text("Registar") }
+                }
+            }
+        }
+    }
+}
+
+/** Histórico dos pagamentos recebidos neste mês, com os dias que cada um pagou. */
+@Composable
+private fun ListaPagamentos(vm: AppViewModel, mes: YearMonth, anular: (Pagamento) -> Unit) {
+    val lista = vm.pagamentos.filter { p -> p.dData?.let { YearMonth.from(it) == mes } == true }
+    Text("Pagamentos recebidos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            if (lista.isEmpty()) Text("Nenhum pagamento neste mês.", Modifier.padding(vertical = 10.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            lista.forEachIndexed { i, p ->
+                if (i > 0) HorizontalDivider()
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${dataCurta(p.dData!!)} · ${euros(p.valor)}", fontWeight = FontWeight.Bold)
+                            if (p.notas.isNotBlank()) Text(p.notas, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { anular(p) }) { Icon(Icons.Filled.Delete, "Anular", tint = CorPorPagar) }
+                    }
+                    p.partes.forEach { (data, v) ->
+                        val d = dataOuNull(data) ?: return@forEach
+                        val dia = vm.dia(d)
+                        Row(Modifier.fillMaxWidth()) {
+                            Text("  ${nomeDia(d)}, ${dataCurta(d)}" + (dia?.let { " · ${horasTxt(it.minutos)}" } ?: ""),
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            Text(euros(v), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (p.sobrou > 0) Text("  Sobrou ${euros(p.sobrou)}", style = MaterialTheme.typography.bodySmall, color = CorParcial)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DialogoValorHora(atual: Double, fechar: () -> Unit, guardar: (Double) -> Unit) {
     var txt by remember { mutableStateOf(numeroCampo(atual)) }
@@ -456,6 +573,14 @@ private fun EditorDia(vm: AppViewModel, inicial: Dia) {
                         FilledTonalButton(onClick = { recTxt = numeroCampo(atual.valor) }, enabled = atual.valor > 0) { Text("Pago tudo") }
                     }
                     LinhaValor("Falta receber", euros(atual.falta), forte = true, cor = if (atual.falta > 0) CorPorPagar else CorPago)
+                    val pags = vm.pagamentosDoDia(inicial.data)
+                    if (pags.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("Pago com:", style = MaterialTheme.typography.labelLarge)
+                        pags.forEach { (p, v) ->
+                            LinhaValor("Pagamento de ${dataCurta(p.dData!!)} (${euros(p.valor)})", euros(v))
+                        }
+                    }
                 }
             }
 

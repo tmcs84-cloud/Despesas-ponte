@@ -51,6 +51,44 @@ data class Dia(
     }
 }
 
+/** Um pagamento recebido do patrão, repartido pelos dias por pagar. */
+data class Pagamento(
+    val row: Int, val data: String, val valor: Double, val notas: String,
+    val sobrou: Double, val partes: List<Pair<String, Double>>
+) {
+    val dData: LocalDate? get() = dataOuNull(data)
+
+    companion object {
+        fun from(o: JSONObject) = Pagamento(
+            row = o.optInt("row"), data = o.optString("data"),
+            valor = o.optDouble("valor", 0.0), notas = o.optString("notas"),
+            sobrou = o.optDouble("sobrou", 0.0),
+            partes = o.optString("reparticao").split(";").mapNotNull { s ->
+                val p = s.split("=")
+                if (p.size == 2) p[1].toDoubleOrNull()?.let { p[0] to it } else null
+            }
+        )
+    }
+}
+
+/** Uma parte da simulação: quanto vai para cada dia e se fica pago. */
+data class Parte(val dia: Dia, val poe: Double, val ficaPago: Boolean)
+
+/** Reparte um valor pelos dias por pagar, do mais antigo para o mais recente (igual ao script). */
+fun repartir(dias: List<Dia>, valor: Double): Pair<List<Parte>, Double> {
+    var resto = (valor * 100).roundToInt()
+    val partes = mutableListOf<Parte>()
+    for (d in dias.sortedBy { it.data }) {
+        if (resto <= 0) break
+        val falta = (d.falta * 100).roundToInt()
+        if (falta <= 0) continue
+        val poe = minOf(falta, resto)
+        resto -= poe
+        partes.add(Parte(d, poe / 100.0, poe >= falta))
+    }
+    return partes to resto / 100.0
+}
+
 /** Somas de um conjunto de dias (uma semana, um mês, um ano). */
 data class Totais(val dias: Int, val minutos: Int, val valor: Double, val recebido: Double) {
     val falta get() = maxOf(0.0, arred(valor - recebido))
