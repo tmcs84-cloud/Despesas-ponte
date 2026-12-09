@@ -186,8 +186,8 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     )
                     IconButton(onClick = { vm.mes = mes.plusMonths(1) }) { Icon(Icons.Filled.ChevronRight, "Mês seguinte") }
                 }
-                CartaoTotais("Total do mês", t, destaque = true)
-                CartaoTotais("Total de todos os meses", totais(vm.dias))
+                val emAtraso = arred(vm.dias.filter { it.dData?.isBefore(mes.atDay(1)) == true }.sumOf { it.falta })
+                CartaoTotais("Total do mês", t, destaque = true, emAtraso = emAtraso)
                 val faltaTudo = arred(vm.dias.sumOf { it.falta })
                 Button(onClick = { receber = true }, enabled = faltaTudo > 0.0,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -230,7 +230,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
 }
 
 @Composable
-fun CartaoTotais(titulo: String, t: Totais, destaque: Boolean = false) {
+fun CartaoTotais(titulo: String, t: Totais, destaque: Boolean = false, emAtraso: Double = 0.0) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (destaque) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
@@ -251,7 +251,9 @@ fun CartaoTotais(titulo: String, t: Totais, destaque: Boolean = false) {
             HorizontalDivider()
             LinhaValor("A receber", euros(t.valor))
             LinhaValor("Recebido", euros(t.recebido), cor = CorPago)
-            LinhaValor("Falta receber", euros(t.falta), forte = true, cor = if (t.falta > 0) CorPorPagar else CorPago)
+            if (emAtraso > 0.0) LinhaValor("Por receber de meses anteriores", euros(emAtraso), cor = CorPorPagar)
+            val falta = arred(t.falta + emAtraso)
+            LinhaValor("Falta receber", euros(falta), forte = true, cor = if (falta > 0) CorPorPagar else CorPago)
         }
     }
 }
