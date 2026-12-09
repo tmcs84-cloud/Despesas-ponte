@@ -251,10 +251,14 @@ function escreverLinha_(sh, row, d, me, ms, te, ts, vh, rec, notas, minsDiretos)
   var dt = data_(d);
   var mins = (me || te) ? minutosDia_(me, ms, te, ts) : (minsDiretos || 0);
   sh.getRange(row, 1, 1, CAB.length).setValues([[
-    dt, DIAS[dt.getDay()], me, ms, te, ts, mins / 1440, vh, '=G' + row + '*24*H' + row, rec,
+    dt, DIAS[dt.getDay()], me, ms, te, ts, mins / 1440, vh, '', rec, '', '', notas
+  ]]);
+  // As fórmulas vão com setFormula (sintaxe inglesa, sempre válida). Com setValues
+  // a folha em português (pt_PT) lia as vírgulas como decimais e dava #ERROR!.
+  sh.getRange(row, C.valor).setFormula('=G' + row + '*24*H' + row);
+  sh.getRange(row, C.falta, 1, 2).setFormulas([[
     '=MAX(0,I' + row + '-J' + row + ')',
-    '=IF(I' + row + '<=0,"",IF(J' + row + '>=I' + row + '-0.005,"Pago",IF(J' + row + '>0,"Parcial","Por pagar")))',
-    notas
+    '=IF(I' + row + '<=0,"",IF(J' + row + '>=I' + row + '-0.005,"Pago",IF(J' + row + '>0,"Parcial","Por pagar")))'
   ]]);
 }
 
