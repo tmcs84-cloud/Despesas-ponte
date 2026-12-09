@@ -4,6 +4,8 @@ on:
     paths-ignore:
       - 'alojamento-local/**'
       - '.github/workflows/apk-alojamento.yml'
+      - 'controlo-horas/**'
+      - '.github/workflows/apk-horas.yml'
   workflow_dispatch:
 permissions:
   contents: write

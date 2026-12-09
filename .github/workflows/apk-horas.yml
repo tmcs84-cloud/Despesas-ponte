@@ -1,0 +1,46 @@
+name: Gerar APK Controlo de Horas
+on:
+  push:
+    paths:
+      - 'controlo-horas/**'
+      - '.github/workflows/apk-horas.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: controlo-horas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee build.log
+      - name: Publicar o registo do erro
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -E "^e: |error:|What went wrong" -A3 build.log > erros.txt || true
+          tail -n 120 build.log >> erros.txt
+          gh release delete horas-erro --yes --cleanup-tag || true
+          gh release create horas-erro erros.txt --title "Erro ao gerar" --notes "Registo do erro" --target ${{ github.sha }} --prerelease
+      - run: cp app/build/outputs/apk/release/app-release.apk ControloHoras.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ControloHoras-apk
+          path: controlo-horas/ControloHoras.apk
+      - name: Publicar o APK para descarregar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete horas-erro --yes --cleanup-tag || true
+          gh release delete horas --yes --cleanup-tag || true
+          gh release create horas ControloHoras.apk --title "Controlo de Horas" --notes "Descarrega o ControloHoras.apk e instala no telemóvel." --target ${{ github.sha }}

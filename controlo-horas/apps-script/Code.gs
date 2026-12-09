@@ -1,0 +1,338 @@
+/**
+ * Controlo de Horas — ligação entre a aplicação Android e a folha
+ * "Controlo de Horas" do Google Sheets (criada sozinha por este script).
+ *
+ * Como instalar (só uma vez):
+ *  1. Abre https://script.google.com e cria um "Novo projeto".
+ *  2. Apaga o que lá estiver e cola este ficheiro todo. Guarda.
+ *  3. Escolhe a função "configurar" lá em cima e carrega em "Executar".
+ *     Aceita as autorizações. No "Registo de execução" aparece a CHAVE SECRETA.
+ *     O script cria a pasta "Controlo de Horas" no Drive, com a folha lá dentro,
+ *     e arruma-se sozinho na subpasta "⚠️ Não mexer nem apagar".
+ *  4. "Implementar" > "Nova implementação" > tipo "Aplicação Web":
+ *       Executar como: Eu
+ *       Quem tem acesso: Qualquer pessoa
+ *     Copia o URL da aplicação Web (acaba em /exec).
+ *  5. Na aplicação Android, mete esse URL e a chave secreta.
+ */
+
+var NOME_PASTA = 'Controlo de Horas';
+var NOME_FOLHA = 'Controlo de Horas';
+var NOME_PASTA_SCRIPT = '⚠️ Não mexer nem apagar';
+var TZ = 'Europe/Lisbon';
+var VALOR_HORA_PADRAO = 10;
+
+/* Separador Registos — uma linha por dia de trabalho. */
+var CAB = ['Data', 'Dia', 'Manhã entrada', 'Manhã saída', 'Tarde entrada', 'Tarde saída',
+  'Horas', '€ / hora', 'Valor', 'Recebido', 'Falta receber', 'Estado', 'Notas'];
+var C = { data: 1, dia: 2, me: 3, ms: 4, te: 5, ts: 6, horas: 7, valorHora: 8, valor: 9,
+  recebido: 10, falta: 11, estado: 12, notas: 13 };
+var DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/* ---------- instalação ---------- */
+
+function configurar() {
+  var props = PropertiesService.getScriptProperties();
+  var key = props.getProperty('APP_KEY');
+  if (!key) {
+    key = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    props.setProperty('APP_KEY', key);
+  }
+  var ss = livro_();
+  Logger.log('Folha: ' + ss.getUrl());
+  Logger.log('CHAVE SECRETA (mete-a na aplicação): ' + key);
+  return key;
+}
+
+/* Abre a folha; se ainda não existir, cria a pasta, a folha e os separadores. */
+function livro_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('FOLHA_ID');
+  if (id) {
+    try { return SpreadsheetApp.openById(id); } catch (e) { /* foi apagada: cria outra */ }
+  }
+  var it = DriveApp.getRootFolder().getFoldersByName(NOME_PASTA);
+  var pasta = it.hasNext() ? it.next() : DriveApp.getRootFolder().createFolder(NOME_PASTA);
+  var ss = SpreadsheetApp.create(NOME_FOLHA);
+  DriveApp.getFileById(ss.getId()).moveTo(pasta);
+  props.setProperty('FOLHA_ID', ss.getId());
+  prepararFolha_(ss);
+  arrumarScript_(pasta);
+  return ss;
+}
+
+function prepararFolha_(ss) {
+  ss.setSpreadsheetLocale('pt_PT');
+  ss.setSpreadsheetTimeZone(TZ);
+  var sh = ss.getSheets()[0];
+  sh.setName('Registos');
+  sh.getRange(1, 1, 1, CAB.length).setValues([CAB]).setFontWeight('bold')
+    .setBackground('#1F4E5F').setFontColor('#FFFFFF');
+  sh.setFrozenRows(1);
+  sh.getRange('A:A').setNumberFormat('dd/mm/yyyy');
+  sh.getRange('C:F').setNumberFormat('@');
+  sh.getRange('G:G').setNumberFormat('[h]:mm');
+  sh.getRange('H:K').setNumberFormat('#,##0.00 €');
+  sh.setColumnWidths(1, CAB.length, 105);
+  sh.setColumnWidth(C.notas, 220);
+  var regras = [
+    SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('Pago').setBackground('#D7EFD9')
+      .setRanges([sh.getRange('L2:L')]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('Parcial').setBackground('#FCE8C3')
+      .setRanges([sh.getRange('L2:L')]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('Por pagar').setBackground('#F8D4D1')
+      .setRanges([sh.getRange('L2:L')]).build()
+  ];
+  sh.setConditionalFormatRules(regras);
+
+  var cfg = ss.insertSheet('Definições');
+  cfg.getRange('A1:B1').setValues([['Valor por hora (padrão)', VALOR_HORA_PADRAO]]);
+  cfg.getRange('B1').setNumberFormat('#,##0.00 €');
+  cfg.getRange('A1').setFontWeight('bold');
+  cfg.setColumnWidth(1, 200);
+
+  var rs = ss.insertSheet('Resumo');
+  var ano = new Date().getFullYear();
+  rs.getRange('A1:B1').setValues([['Ano', ano]]).setFontWeight('bold');
+  rs.getRange('A3:F3').setValues([['Mês', 'Dias', 'Horas', 'Valor', 'Recebido', 'Falta receber']])
+    .setFontWeight('bold').setBackground('#1F4E5F').setFontColor('#FFFFFF');
+  var meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto',
+    'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  var linhas = meses.map(function (m, i) {
+    var r = i + 4, n = i + 1;
+    var cond = '(YEAR(Registos!$A$2:$A)=$B$1)*(MONTH(Registos!$A$2:$A)=' + n + ')*(Registos!$A$2:$A<>"")';
+    return [m,
+      '=SUMPRODUCT(' + cond + ')',
+      '=SUMPRODUCT(' + cond + '*N(+Registos!$G$2:$G))',
+      '=SUMPRODUCT(' + cond + '*N(+Registos!$I$2:$I))',
+      '=SUMPRODUCT(' + cond + '*N(+Registos!$J$2:$J))',
+      '=D' + r + '-E' + r];
+  });
+  rs.getRange(4, 1, 12, 6).setValues(linhas);
+  rs.getRange('A16:F16').setValues([['Total', '=SUM(B4:B15)', '=SUM(C4:C15)', '=SUM(D4:D15)', '=SUM(E4:E15)', '=SUM(F4:F15)']])
+    .setFontWeight('bold');
+  rs.getRange('C4:C16').setNumberFormat('[h]:mm');
+  rs.getRange('D4:F16').setNumberFormat('#,##0.00 €');
+  rs.setColumnWidths(1, 6, 110);
+}
+
+/* Põe este script dentro de "Controlo de Horas / ⚠️ Não mexer nem apagar". */
+function arrumarScript_(pasta) {
+  try {
+    var it = pasta.getFoldersByName(NOME_PASTA_SCRIPT);
+    var sub = it.hasNext() ? it.next() : pasta.createFolder(NOME_PASTA_SCRIPT);
+    var f = DriveApp.getFileById(ScriptApp.getScriptId());
+    if (f.getName() === 'Projeto sem nome' || f.getName() === 'Untitled project') f.setName('Ligação da aplicação Controlo de Horas');
+    f.moveTo(sub);
+  } catch (e) {
+    Logger.log('Não consegui mudar o script de pasta (não faz mal): ' + e);
+  }
+}
+
+/* ---------- entrada ---------- */
+
+function doGet() {
+  return json_({ ok: true, app: 'Controlo de Horas', msg: 'Ligação ativa. Usa a aplicação Android.' });
+}
+
+function doPost(e) {
+  try {
+    var req = JSON.parse(e.postData.contents || '{}');
+    var key = PropertiesService.getScriptProperties().getProperty('APP_KEY');
+    if (!key || req.key !== key) return json_({ ok: false, error: 'Chave secreta errada.' });
+    var lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      var out;
+      switch (req.action) {
+        case 'ping': out = { folha: livro_().getName() }; break;
+        case 'tudo': out = tudo_(); break;
+        case 'guardarDia': out = guardarDia_(req); break;
+        case 'apagarDia': out = apagarDia_(req); break;
+        case 'valorHora': out = valorHora_(req); break;
+        case 'pagarMes': out = pagarMes_(req); break;
+        default: throw new Error('Ação desconhecida: ' + req.action);
+      }
+      out.ok = true;
+      return json_(out);
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------- utilitários ---------- */
+
+function registos_() { return livro_().getSheetByName('Registos'); }
+
+function str_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
+function num_(v) {
+  if (v === '' || v === null || v === undefined) return null;
+  if (typeof v === 'number') return v;
+  var n = +String(v).replace(/\s|€/g, '').replace(',', '.');
+  return isNaN(n) ? null : n;
+}
+function dataTxt_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  var s = str_(v);
+  var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return s;
+}
+function data_(s) {
+  var m = str_(s).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) throw new Error('Data inválida: ' + s);
+  return new Date(+m[1], +m[2] - 1, +m[3]);
+}
+/* "7:30" / "07:30" → "07:30"; vazio → "" */
+function hora_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, TZ, 'HH:mm');
+  var s = str_(v);
+  if (!s) return '';
+  var m = s.match(/^(\d{1,2})[:hH](\d{2})$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) throw new Error('Hora inválida: ' + s);
+  return ('0' + m[1]).slice(-2) + ':' + m[2];
+}
+function min_(h) { var p = h.split(':'); return +p[0] * 60 + +p[1]; }
+/* Minutos entre entrada e saída; se a saída for antes da entrada, passou da meia-noite. */
+function periodo_(a, b) {
+  if (!a || !b) return 0;
+  var d = min_(b) - min_(a);
+  return d <= 0 ? d + 1440 : d;
+}
+function minutosDia_(me, ms, te, ts) { return periodo_(me, ms) + periodo_(te, ts); }
+
+function valorPadrao_() {
+  var v = num_(livro_().getSheetByName('Definições').getRange('B1').getValue());
+  return v === null ? VALOR_HORA_PADRAO : v;
+}
+
+/* ---------- leitura ---------- */
+
+function tudo_() {
+  var sh = registos_();
+  var last = sh.getLastRow();
+  var dias = [];
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, CAB.length).getValues().forEach(function (r, i) {
+      var d = dataTxt_(r[C.data - 1]);
+      if (!d) return;
+      dias.push({
+        row: i + 2, data: d,
+        me: hora_(r[C.me - 1]), ms: hora_(r[C.ms - 1]), te: hora_(r[C.te - 1]), ts: hora_(r[C.ts - 1]),
+        minutos: Math.round((num_(r[C.horas - 1]) || 0) * 1440),
+        valorHora: num_(r[C.valorHora - 1]), recebido: num_(r[C.recebido - 1]) || 0,
+        notas: str_(r[C.notas - 1])
+      });
+    });
+  }
+  return { dias: dias, valorHora: valorPadrao_(), folha: livro_().getUrl() };
+}
+
+/* ---------- escrita ---------- */
+
+function linhaDaData_(sh, d) {
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var vals = sh.getRange(2, 1, last - 1, 1).getValues();
+  for (var i = 0; i < vals.length; i++) if (dataTxt_(vals[i][0]) === d) return i + 2;
+  return 0;
+}
+
+function escreverLinha_(sh, row, d, me, ms, te, ts, vh, rec, notas, minsDiretos) {
+  var dt = data_(d);
+  var mins = (me || te) ? minutosDia_(me, ms, te, ts) : (minsDiretos || 0);
+  sh.getRange(row, 1, 1, CAB.length).setValues([[
+    dt, DIAS[dt.getDay()], me, ms, te, ts, mins / 1440, vh, '=G' + row + '*24*H' + row, rec,
+    '=MAX(0,I' + row + '-J' + row + ')',
+    '=IF(I' + row + '<=0,"",IF(J' + row + '>=I' + row + '-0.005,"Pago",IF(J' + row + '>0,"Parcial","Por pagar")))',
+    notas
+  ]]);
+}
+
+function ordenar_(sh) {
+  var last = sh.getLastRow();
+  if (last > 2) sh.getRange(2, 1, last - 1, CAB.length).sort(1);
+}
+
+function guardarDia_(req) {
+  var sh = registos_();
+  var d = str_(req.data);
+  data_(d);
+  var me = hora_(req.me), ms = hora_(req.ms), te = hora_(req.te), ts = hora_(req.ts);
+  if (!!me !== !!ms) throw new Error('Na manhã falta a hora de ' + (me ? 'saída' : 'entrada') + '.');
+  if (!!te !== !!ts) throw new Error('Na tarde falta a hora de ' + (te ? 'saída' : 'entrada') + '.');
+  var minsDiretos = Math.round((num_(req.horas) || 0) * 60);
+  if (!me && !te && minsDiretos <= 0) throw new Error('Mete as horas desse dia.');
+  var vh = num_(req.valorHora);
+  if (vh === null) vh = valorPadrao_();
+  var rec = num_(req.recebido) || 0;
+  var row = +req.row || 0;
+  var existente = linhaDaData_(sh, d);
+  // Se já houver outra linha para esse dia, usa essa (um registo por dia).
+  if (existente && existente !== row) {
+    if (row) sh.deleteRow(row);
+    row = linhaDaData_(sh, d);
+  }
+  if (!row) row = sh.getLastRow() + 1;
+  escreverLinha_(sh, row, d, me, ms, te, ts, vh, rec, str_(req.notas), minsDiretos);
+  ordenar_(sh);
+  // As fórmulas referem a própria linha: depois de ordenar, volta a escrevê-las.
+  refazerFormulas_(sh);
+  return tudo_();
+}
+
+function refazerFormulas_(sh) {
+  var last = sh.getLastRow();
+  if (last < 2) return;
+  var f = [];
+  for (var r = 2; r <= last; r++) {
+    f.push(['=G' + r + '*24*H' + r]);
+  }
+  sh.getRange(2, C.valor, last - 1, 1).setFormulas(f);
+  var g = [];
+  for (var r2 = 2; r2 <= last; r2++) {
+    g.push(['=MAX(0,I' + r2 + '-J' + r2 + ')',
+      '=IF(I' + r2 + '<=0,"",IF(J' + r2 + '>=I' + r2 + '-0.005,"Pago",IF(J' + r2 + '>0,"Parcial","Por pagar")))']);
+  }
+  sh.getRange(2, C.falta, last - 1, 2).setFormulas(g);
+}
+
+function apagarDia_(req) {
+  var sh = registos_();
+  var row = linhaDaData_(sh, str_(req.data));
+  if (!row) throw new Error('Esse dia já não está na folha.');
+  sh.deleteRow(row);
+  refazerFormulas_(sh);
+  return tudo_();
+}
+
+function valorHora_(req) {
+  var v = num_(req.valor);
+  if (v === null || v < 0) throw new Error('Valor por hora inválido.');
+  livro_().getSheetByName('Definições').getRange('B1').setValue(v);
+  return tudo_();
+}
+
+/* Marca como pagos todos os dias de um mês ("aaaa-mm"): recebido = valor. */
+function pagarMes_(req) {
+  var mes = str_(req.mes);
+  if (!/^\d{4}-\d{2}$/.test(mes)) throw new Error('Mês inválido.');
+  var sh = registos_();
+  var last = sh.getLastRow();
+  if (last < 2) return tudo_();
+  var vals = sh.getRange(2, 1, last - 1, CAB.length).getValues();
+  vals.forEach(function (r, i) {
+    if (dataTxt_(r[0]).slice(0, 7) !== mes) return;
+    var mins = Math.round((num_(r[C.horas - 1]) || 0) * 1440);
+    var valor = Math.round(mins / 60 * (num_(r[C.valorHora - 1]) || 0) * 100) / 100;
+    sh.getRange(i + 2, C.recebido).setValue(valor);
+  });
+  return tudo_();
+}

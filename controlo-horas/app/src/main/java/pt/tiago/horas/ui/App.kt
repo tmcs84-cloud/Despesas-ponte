@@ -1,0 +1,571 @@
+package pt.tiago.horas.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import pt.tiago.horas.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
+
+fun abrirLink(ctx: Context, url: String) {
+    if (url.isBlank()) return
+    try {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(ctx, "Não há nenhuma aplicação para abrir o link.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun barra() = TopAppBarDefaults.topAppBarColors(
+    containerColor = Petroleo, titleContentColor = Color.White,
+    navigationIconContentColor = Color.White, actionIconContentColor = Color.White
+)
+
+@Composable
+fun App(vm: AppViewModel) {
+    var config by remember { mutableStateOf(!vm.configurado) }
+    when {
+        config -> Configuracao(vm, podeVoltar = vm.configurado) { config = false }
+        vm.emEdicao != null -> {
+            BackHandler { vm.emEdicao = null }
+            EditorDia(vm, vm.emEdicao!!)
+        }
+        else -> Principal(vm) { config = true }
+    }
+    vm.ocupado?.let { msg ->
+        Dialog(onDismissRequest = {}) {
+            Card {
+                Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text(msg)
+                }
+            }
+        }
+    }
+    vm.erro?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { vm.erro = null },
+            confirmButton = { TextButton(onClick = { vm.erro = null }) { Text("OK") } },
+            title = { Text("Atenção") },
+            text = { Text(msg) }
+        )
+    }
+}
+
+/* ---------------- configuração ---------------- */
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Configuracao(vm: AppViewModel, podeVoltar: Boolean, voltar: () -> Unit) {
+    var url by remember { mutableStateOf(vm.url) }
+    var chave by remember { mutableStateOf(vm.key) }
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Ligação à folha") },
+            navigationIcon = {
+                if (podeVoltar) IconButton(onClick = voltar) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") }
+            },
+            colors = barra()
+        )
+    }) { pad ->
+        Column(
+            Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "Cola aqui o URL da aplicação Web do script (acaba em /exec) e a chave secreta que apareceu ao executar \"configurar\".",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            OutlinedTextField(url, { url = it }, label = { Text("URL do script") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(chave, { chave = it }, label = { Text("Chave secreta") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Button(
+                onClick = { vm.guardarConfig(url, chave) { voltar() } },
+                enabled = url.startsWith("https://") && chave.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Testar e guardar") }
+        }
+    }
+}
+
+/* ---------------- ecrã principal: o calendário ---------------- */
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
+    val ctx = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    var mudarValor by remember { mutableStateOf(false) }
+    var confirmarPago by remember { mutableStateOf(false) }
+    val snack = remember { SnackbarHostState() }
+    LaunchedEffect(vm.aviso) {
+        vm.aviso?.let {
+            snack.showSnackbar(it, withDismissAction = true)
+            vm.aviso = null
+        }
+    }
+    val mes = vm.mes
+    val doMes = vm.diasDoMes(mes)
+    val t = totais(doMes)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Controlo de Horas") },
+                actions = {
+                    IconButton(onClick = { vm.carregar() }) { Icon(Icons.Filled.Refresh, "Atualizar") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mais") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Valor por hora (${euros(vm.valorHora)})") },
+                            leadingIcon = { Icon(Icons.Filled.Euro, null) },
+                            onClick = { menu = false; mudarValor = true })
+                        if (vm.urlFolha.isNotBlank()) DropdownMenuItem(text = { Text("Abrir a folha") },
+                            leadingIcon = { Icon(Icons.Filled.TableChart, null) },
+                            onClick = { menu = false; abrirLink(ctx, vm.urlFolha) })
+                        DropdownMenuItem(text = { Text("Ligação à folha") },
+                            leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                            onClick = { menu = false; abrirConfig() })
+                    }
+                },
+                colors = barra()
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { vm.abrir(LocalDate.now()) },
+                icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Hoje") })
+        },
+        snackbarHost = { SnackbarHost(snack) }
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (vm.aCarregar) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // mês
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.mes = mes.minusMonths(1) }) { Icon(Icons.Filled.ChevronLeft, "Mês anterior") }
+                    Text(
+                        mesTxt(mes.atDay(1)), Modifier.weight(1f), textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
+                    )
+                    IconButton(onClick = { vm.mes = mes.plusMonths(1) }) { Icon(Icons.Filled.ChevronRight, "Mês seguinte") }
+                }
+                CartaoTotais("Total do mês", t, destaque = true)
+                Calendario(vm, mes)
+                Legenda()
+                Semanas(vm, mes)
+                if (t.falta > 0.0) {
+                    OutlinedButton(onClick = { confirmarPago = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.DoneAll, null); Spacer(Modifier.width(8.dp)); Text("Marcar o mês todo como pago")
+                    }
+                }
+                Spacer(Modifier.height(88.dp))
+            }
+        }
+    }
+    if (mudarValor) DialogoValorHora(vm.valorHora, fechar = { mudarValor = false }) { vm.mudarValorHora(it) }
+    if (confirmarPago) {
+        AlertDialog(
+            onDismissRequest = { confirmarPago = false },
+            title = { Text("Marcar como pago?") },
+            text = { Text("Todos os dias de ${mesTxt(mes.atDay(1)).lowercase()} ficam pagos na totalidade (${euros(t.valor)}).") },
+            confirmButton = { TextButton(onClick = { confirmarPago = false; vm.pagarMes(mes) }) { Text("Sim, está pago") } },
+            dismissButton = { TextButton(onClick = { confirmarPago = false }) { Text("Cancelar") } }
+        )
+    }
+}
+
+@Composable
+fun CartaoTotais(titulo: String, t: Totais, destaque: Boolean = false) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (destaque) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text(titulo, style = MaterialTheme.typography.labelLarge)
+                    Text(horasTxt(t.minutos), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    if (t.dias == 1) "1 dia" else "${t.dias} dias",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            HorizontalDivider()
+            LinhaValor("A receber", euros(t.valor))
+            LinhaValor("Recebido", euros(t.recebido), cor = CorPago)
+            LinhaValor("Falta receber", euros(t.falta), forte = true, cor = if (t.falta > 0) CorPorPagar else CorPago)
+        }
+    }
+}
+
+@Composable
+fun LinhaValor(rotulo: String, valor: String, forte: Boolean = false, cor: Color = Color.Unspecified) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(rotulo, Modifier.weight(1f), fontWeight = if (forte) FontWeight.Bold else FontWeight.Normal)
+        Text(valor, color = cor, fontWeight = if (forte) FontWeight.Bold else FontWeight.Medium)
+    }
+}
+
+private val NOMES_DIAS = listOf("S", "T", "Q", "Q", "S", "S", "D")
+
+@Composable
+private fun Calendario(vm: AppViewModel, mes: YearMonth) {
+    val hoje = LocalDate.now()
+    val primeiro = mes.atDay(1)
+    val vazios = primeiro.dayOfWeek.value - 1
+    val total = mes.lengthOfMonth()
+    val semanas = (vazios + total + 6) / 7
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                NOMES_DIAS.forEach {
+                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            for (s in 0 until semanas) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (c in 0 until 7) {
+                        val n = s * 7 + c - vazios + 1
+                        if (n < 1 || n > total) {
+                            Spacer(Modifier.weight(1f).height(58.dp))
+                        } else {
+                            val d = mes.atDay(n)
+                            CelulaDia(d, vm.dia(d), d == hoje, Modifier.weight(1f)) { vm.abrir(d) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CelulaDia(d: LocalDate, dia: Dia?, hoje: Boolean, modifier: Modifier, abrir: () -> Unit) {
+    val forma = RoundedCornerShape(10.dp)
+    val fundo = dia?.let { corEstado(it.estado) } ?: Color.Transparent
+    val texto = if (dia != null) Color.White else MaterialTheme.colorScheme.onSurface
+    var m = modifier.height(58.dp).clip(forma).background(fundo, forma)
+    if (hoje) m = m.border(2.dp, MaterialTheme.colorScheme.secondary, forma)
+    Column(
+        m.clickable(onClick = abrir).padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("${d.dayOfMonth}", color = texto, fontWeight = if (hoje) FontWeight.Bold else FontWeight.Normal)
+        if (dia != null) Text(horasTxt(dia.minutos), color = texto, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Legenda() {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        listOf(Estado.Pago, Estado.Parcial, Estado.PorPagar).forEach { e ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).clip(CircleShape).background(corEstado(e)))
+                Spacer(Modifier.width(6.dp))
+                Text(e.texto, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** Total de cada semana (de segunda a domingo) que toca no mês. */
+@Composable
+private fun Semanas(vm: AppViewModel, mes: YearMonth) {
+    var ini = inicioSemana(mes.atDay(1))
+    val fim = mes.atEndOfMonth()
+    val linhas = mutableListOf<Pair<LocalDate, Totais>>()
+    while (!ini.isAfter(fim)) {
+        linhas.add(ini to totais(vm.diasEntre(ini, ini.plusDays(6))))
+        ini = ini.plusWeeks(1)
+    }
+    Text("Total por semana", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            linhas.forEachIndexed { i, (a, t) ->
+                if (i > 0) HorizontalDivider()
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${dataCurta(a)} – ${dataCurta(a.plusDays(6))}", fontWeight = FontWeight.Medium)
+                        if (t.dias > 0) Text(
+                            if (t.falta > 0) "Falta receber ${euros(t.falta)}" else "Tudo pago",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (t.falta > 0) CorPorPagar else CorPago
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(horasTxt(t.minutos), fontWeight = FontWeight.Bold)
+                        Text(euros(t.valor), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogoValorHora(atual: Double, fechar: () -> Unit, guardar: (Double) -> Unit) {
+    var txt by remember { mutableStateOf(numeroCampo(atual)) }
+    val v = numero(txt)
+    AlertDialog(
+        onDismissRequest = fechar,
+        title = { Text("Valor por hora") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("É o valor que aparece nos dias novos. Os dias já guardados ficam com o valor que tinham.")
+                OutlinedTextField(txt, { txt = it }, label = { Text("€ por hora") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            }
+        },
+        confirmButton = { TextButton(enabled = v != null && v >= 0, onClick = { fechar(); guardar(v!!) }) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = fechar) { Text("Cancelar") } }
+    )
+}
+
+/* ---------------- editor de um dia ---------------- */
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditorDia(vm: AppViewModel, inicial: Dia) {
+    var dataTxt by remember(inicial) { mutableStateOf(inicial.data) }
+    var me by remember(inicial) { mutableStateOf(inicial.me) }
+    var ms by remember(inicial) { mutableStateOf(inicial.ms) }
+    var te by remember(inicial) { mutableStateOf(inicial.te) }
+    var ts by remember(inicial) { mutableStateOf(inicial.ts) }
+    var horasTxtCampo by remember(inicial) { mutableStateOf(if (inicial.usaRelogios) "" else horasCampo(inicial.minutosDiretos)) }
+    var vhTxt by remember(inicial) { mutableStateOf(numeroCampo(inicial.valorHora)) }
+    var recTxt by remember(inicial) { mutableStateOf(if (inicial.recebido > 0) numeroCampo(inicial.recebido) else "") }
+    var notas by remember(inicial) { mutableStateOf(inicial.notas) }
+    var confirmarApagar by remember { mutableStateOf(false) }
+
+    val atual = Dia(
+        row = inicial.row, data = dataTxt, me = me, ms = ms, te = te, ts = ts,
+        minutosDiretos = lerHoras(horasTxtCampo),
+        valorHora = numero(vhTxt) ?: 0.0, recebido = numero(recTxt) ?: 0.0, notas = notas.trim()
+    )
+    val d = atual.dData ?: LocalDate.now()
+    val manhaIncompleta = me.isNotBlank() != ms.isNotBlank()
+    val tardeIncompleta = te.isNotBlank() != ts.isNotBlank()
+    val podeGuardar = atual.minutos > 0 && !manhaIncompleta && !tardeIncompleta && numero(vhTxt) != null
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(if (inicial.row > 0) "Alterar dia" else "Novo dia") },
+            navigationIcon = { IconButton(onClick = { vm.emEdicao = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } },
+            actions = {
+                if (inicial.row > 0) IconButton(onClick = { confirmarApagar = true }) { Icon(Icons.Filled.Delete, "Apagar") }
+            },
+            colors = barra()
+        )
+    }) { pad ->
+        Column(
+            Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            CampoData(d) { nova ->
+                // Se esse dia já estiver registado, abre-o; senão muda só a data.
+                val existente = vm.dia(nova)
+                if (existente != null && existente.row != inicial.row) vm.emEdicao = existente
+                else dataTxt = nova.toString()
+            }
+
+            // relógios
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Horas trabalhadas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    LinhaRelogio("Manhã", me, ms, atual.minutosManha, { me = it; horasTxtCampo = "" }, { ms = it; horasTxtCampo = "" })
+                    LinhaRelogio("Tarde", te, ts, atual.minutosTarde, { te = it; horasTxtCampo = "" }, { ts = it; horasTxtCampo = "" })
+                    if (manhaIncompleta || tardeIncompleta) Text(
+                        "Falta a hora de " + if ((me.isNotBlank() && ms.isBlank()) || (te.isNotBlank() && ts.isBlank())) "saída." else "entrada.",
+                        color = CorPorPagar, style = MaterialTheme.typography.bodySmall
+                    )
+                    if (!atual.usaRelogios) {
+                        Text("Ou mete só o total de horas do dia:", style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            horasTxtCampo, { horasTxtCampo = it }, label = { Text("Horas (ex.: 1 ou 1,5)") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                    }
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Total do dia", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text(horasTxt(atual.minutos), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+
+            // pagamento
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Pagamento", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (atual.minutos > 0) EtiquetaEstado(atual.estado)
+                    }
+                    OutlinedTextField(
+                        vhTxt, { vhTxt = it }, label = { Text("€ por hora") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    LinhaValor("${horasTxt(atual.minutos)} × ${euros(atual.valorHora)}", euros(atual.valor), forte = true)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            recTxt, { recTxt = it }, label = { Text("Recebido (€)") }, singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        FilledTonalButton(onClick = { recTxt = numeroCampo(atual.valor) }, enabled = atual.valor > 0) { Text("Pago tudo") }
+                    }
+                    LinhaValor("Falta receber", euros(atual.falta), forte = true, cor = if (atual.falta > 0) CorPorPagar else CorPago)
+                }
+            }
+
+            OutlinedTextField(
+                notas, { notas = it }, label = { Text("Notas (opcional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+            )
+
+            Button(onClick = { vm.guardar(atual) }, enabled = podeGuardar, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Icon(Icons.Filled.Check, null); Spacer(Modifier.width(8.dp)); Text("Guardar")
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+    if (confirmarApagar) {
+        AlertDialog(
+            onDismissRequest = { confirmarApagar = false },
+            title = { Text("Apagar este dia?") },
+            text = { Text("${dataLonga(d)} sai da folha.") },
+            confirmButton = { TextButton(onClick = { confirmarApagar = false; vm.apagar(inicial) }) { Text("Apagar", color = CorPorPagar) } },
+            dismissButton = { TextButton(onClick = { confirmarApagar = false }) { Text("Cancelar") } }
+        )
+    }
+}
+
+@Composable
+private fun EtiquetaEstado(e: Estado) {
+    Text(
+        e.texto, color = Color.White, style = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(corEstado(e)).padding(horizontal = 10.dp, vertical = 4.dp)
+    )
+}
+
+/** Um "relógio": entrada e saída, com o subtotal à direita. */
+@Composable
+private fun LinhaRelogio(
+    titulo: String, entrada: String, saida: String, minutos: Int,
+    mudarEntrada: (String) -> Unit, mudarSaida: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(titulo, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            if (minutos > 0) Text(horasTxt(minutos), fontWeight = FontWeight.SemiBold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BotaoHora("Entrada", entrada, Modifier.weight(1f), mudarEntrada)
+            BotaoHora("Saída", saida, Modifier.weight(1f), mudarSaida)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BotaoHora(rotulo: String, valor: String, modifier: Modifier, mudar: (String) -> Unit) {
+    var aberto by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { aberto = true }, modifier = modifier.height(56.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(rotulo, style = MaterialTheme.typography.labelSmall)
+            Text(valor.ifBlank { "--:--" }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    if (aberto) {
+        val ini = minutosDe(valor)
+        val st = rememberTimePickerState(
+            initialHour = ini?.div(60) ?: if (rotulo == "Entrada") 8 else 17,
+            initialMinute = ini?.rem(60) ?: 0,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { aberto = false },
+            title = { Text(rotulo) },
+            text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(st) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    mudar(st.hour.toString().padStart(2, '0') + ":" + st.minute.toString().padStart(2, '0'))
+                    aberto = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                Row {
+                    if (valor.isNotBlank()) TextButton(onClick = { mudar(""); aberto = false }) { Text("Limpar") }
+                    TextButton(onClick = { aberto = false }) { Text("Cancelar") }
+                }
+            }
+        )
+    }
+}
+
+private fun paraMillis(d: LocalDate) = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+private fun deMillis(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CampoData(d: LocalDate, mudar: (LocalDate) -> Unit) {
+    var aberto by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { aberto = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        Icon(Icons.Filled.CalendarMonth, null); Spacer(Modifier.width(8.dp))
+        Text(dataLonga(d), fontSize = 16.sp)
+    }
+    if (aberto) {
+        val st = rememberDatePickerState(initialSelectedDateMillis = paraMillis(d))
+        DatePickerDialog(
+            onDismissRequest = { aberto = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    st.selectedDateMillis?.let { mudar(deMillis(it)) }
+                    aberto = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { aberto = false }) { Text("Cancelar") } }
+        ) { DatePicker(st, showModeToggle = true) }
+    }
+}
