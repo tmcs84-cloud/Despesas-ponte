@@ -187,6 +187,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     IconButton(onClick = { vm.mes = mes.plusMonths(1) }) { Icon(Icons.Filled.ChevronRight, "Mês seguinte") }
                 }
                 CartaoTotais("Total do mês", t, destaque = true)
+                CartaoTotais("Total de todos os meses", totais(vm.dias))
                 val faltaTudo = arred(vm.dias.sumOf { it.falta })
                 Button(onClick = { receber = true }, enabled = faltaTudo > 0.0,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
