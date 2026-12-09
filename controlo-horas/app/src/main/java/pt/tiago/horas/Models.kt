@@ -51,6 +51,14 @@ data class Dia(
     }
 }
 
+/** Um dia em que se conta ir trabalhar (ainda sem horas). */
+data class Previsto(val data: String, val notas: String = "") {
+    val dData: LocalDate? get() = dataOuNull(data)
+    companion object {
+        fun from(o: JSONObject) = Previsto(o.optString("data"), o.optString("notas"))
+    }
+}
+
 /** Um pagamento recebido do patrão, repartido pelos dias por pagar. */
 data class Pagamento(
     val row: Int, val data: String, val valor: Double, val notas: String,

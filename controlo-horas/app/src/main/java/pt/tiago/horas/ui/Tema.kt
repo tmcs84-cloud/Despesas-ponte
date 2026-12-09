@@ -15,6 +15,7 @@ val Ambar = Color(0xFFE0A030)
 val CorPago = Color(0xFF2E7D32)
 val CorParcial = Color(0xFFEF8F00)
 val CorPorPagar = Color(0xFFC62828)
+val CorPrevisto = Color(0xFF1565C0)
 
 fun corEstado(e: Estado): Color = when (e) {
     Estado.Pago -> CorPago

@@ -202,6 +202,12 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                 }
                 Calendario(vm, mes)
                 Legenda()
+                val nPrev = vm.previstosDoMes(mes).size
+                if (nPrev > 0) Text(
+                    if (nPrev == 1) "1 dia previsto para trabalhar" else "$nPrev dias previstos para trabalhar",
+                    color = CorPrevisto, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
+                )
                 CartaoTotais("Total do mês", t, emAtraso = emAtraso)
                 val faltaTudo = arred(vm.dias.sumOf { it.falta })
                 Button(onClick = { receber = true }, enabled = faltaTudo > 0.0,
@@ -304,7 +310,7 @@ private fun Calendario(vm: AppViewModel, mes: YearMonth) {
                             Spacer(Modifier.weight(1f).height(58.dp))
                         } else {
                             val d = mes.atDay(n)
-                            CelulaDia(d, vm.dia(d), d == hoje, Modifier.weight(1f)) { vm.abrir(d) }
+                            CelulaDia(d, vm.dia(d), vm.previsto(d) != null, d == hoje, Modifier.weight(1f)) { vm.abrir(d) }
                         }
                     }
                 }
@@ -314,11 +320,17 @@ private fun Calendario(vm: AppViewModel, mes: YearMonth) {
 }
 
 @Composable
-private fun CelulaDia(d: LocalDate, dia: Dia?, hoje: Boolean, modifier: Modifier, abrir: () -> Unit) {
+private fun CelulaDia(d: LocalDate, dia: Dia?, previsto: Boolean, hoje: Boolean, modifier: Modifier, abrir: () -> Unit) {
     val forma = RoundedCornerShape(10.dp)
-    val fundo = dia?.let { corEstado(it.estado) } ?: Color.Transparent
-    val texto = if (dia != null) Color.White else MaterialTheme.colorScheme.onSurface
+    val soPrevisto = dia == null && previsto
+    val fundo = dia?.let { corEstado(it.estado) } ?: if (soPrevisto) CorPrevisto.copy(alpha = 0.15f) else Color.Transparent
+    val texto = when {
+        dia != null -> Color.White
+        soPrevisto -> CorPrevisto
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     var m = modifier.height(58.dp).clip(forma).background(fundo, forma)
+    if (soPrevisto) m = m.border(2.dp, CorPrevisto, forma)
     if (hoje) m = m.border(2.dp, MaterialTheme.colorScheme.secondary, forma)
     Column(
         m.clickable(onClick = abrir).padding(2.dp),
@@ -327,6 +339,7 @@ private fun CelulaDia(d: LocalDate, dia: Dia?, hoje: Boolean, modifier: Modifier
     ) {
         Text("${d.dayOfMonth}", color = texto, fontWeight = if (hoje) FontWeight.Bold else FontWeight.Normal)
         if (dia != null) Text(horasTxt(dia.minutos), color = texto, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (soPrevisto) Text("Prev.", color = texto, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         if (dia != null && dia.notas.isNotBlank()) Icon(Icons.Filled.EditNote, "Tem notas", tint = texto, modifier = Modifier.size(12.dp))
     }
 }
@@ -340,6 +353,11 @@ private fun Legenda() {
                 Spacer(Modifier.width(6.dp))
                 Text(e.texto, style = MaterialTheme.typography.bodySmall)
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(12.dp).clip(CircleShape).border(2.dp, CorPrevisto, CircleShape))
+            Spacer(Modifier.width(6.dp))
+            Text("Previsto", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -540,6 +558,35 @@ private fun EditorDia(vm: AppViewModel, inicial: Dia) {
                 val existente = vm.dia(nova)
                 if (existente != null && existente.row != inicial.row) vm.emEdicao = existente
                 else dataTxt = nova.toString()
+            }
+
+            // dia previsto (só para dias ainda sem horas)
+            if (inicial.row == 0) {
+                val jaPrevisto = vm.previsto(d) != null
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CorPrevisto.copy(alpha = 0.10f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (jaPrevisto) "Este dia está marcado como previsto." else "Ainda não trabalhaste neste dia?",
+                            fontWeight = FontWeight.SemiBold, color = CorPrevisto
+                        )
+                        Text(
+                            if (jaPrevisto) "Quando o trabalhares, mete as horas e guarda: deixa de estar previsto."
+                            else "Marca-o como previsto para saberes que contas ir trabalhar. Não conta para as horas nem para o dinheiro.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedButton(
+                            onClick = { vm.marcarPrevisto(dataTxt, !jaPrevisto, notas.trim()) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(if (jaPrevisto) Icons.Filled.EventBusy else Icons.Filled.EventAvailable, null, tint = CorPrevisto)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (jaPrevisto) "Tirar de previsto" else "Vou trabalhar neste dia", color = CorPrevisto)
+                        }
+                    }
+                }
             }
 
             // relógios

@@ -27,6 +27,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var pagamentos by mutableStateOf<List<Pagamento>>(emptyList())
         private set
+    var previstos by mutableStateOf<List<Previsto>>(emptyList())
+        private set
     var valorHora by mutableStateOf(prefs.getFloat("valorHora", 10f).toDouble())
         private set
     var urlFolha by mutableStateOf(prefs.getString("folha", "") ?: "")
@@ -48,6 +50,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val porData get() = dias.associateBy { it.data }
 
     fun dia(d: LocalDate): Dia? = porData[d.toString()]
+
+    fun previsto(d: LocalDate): Previsto? = previstos.firstOrNull { it.data == d.toString() }
+
+    fun previstosDoMes(m: YearMonth) =
+        previstos.filter { p -> p.dData?.let { YearMonth.from(it) == m } == true && dia(p.dData!!) == null }
 
     fun diasDoMes(m: YearMonth) = dias.filter { it.dData?.let { d -> YearMonth.from(d) == m } == true }
 
@@ -84,6 +91,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         dias = (0 until a.length()).map { Dia.from(a.getJSONObject(it)) }
         val p = r.optJSONArray("pagamentos") ?: JSONArray()
         pagamentos = (0 until p.length()).map { Pagamento.from(p.getJSONObject(it)) }.sortedByDescending { it.data }
+        val pv = r.optJSONArray("previstos") ?: JSONArray()
+        previstos = (0 until pv.length()).map { Previsto.from(pv.getJSONObject(it)) }
         valorHora = r.optDouble("valorHora", valorHora)
         urlFolha = r.optString("folha", urlFolha)
         prefs.edit().putFloat("valorHora", valorHora.toFloat()).putString("folha", urlFolha).apply()
@@ -105,7 +114,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Abre o dia no editor: o que já existe ou um dia novo. */
     fun abrir(d: LocalDate) {
-        emEdicao = dia(d) ?: Dia(data = d.toString(), valorHora = valorHora)
+        emEdicao = dia(d) ?: Dia(data = d.toString(), valorHora = valorHora, notas = previsto(d)?.notas ?: "")
     }
 
     private fun executar(msg: String, acao: String, params: JSONObject, depois: String, fechar: Boolean = true) {
@@ -130,6 +139,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .put("horas", if (d.usaRelogios) 0.0 else d.minutosDiretos / 60.0)
             .put("valorHora", d.valorHora).put("recebido", d.recebido).put("notas", d.notas)
         executar("A guardar…", "guardarDia", p, "Dia guardado: ${horasTxt(d.minutos)} · ${euros(d.valor)}")
+    }
+
+    /** Marca (ou tira) um dia como previsto: conto ir trabalhar, ainda sem horas. */
+    fun marcarPrevisto(data: String, marcar: Boolean, notas: String) {
+        val p = JSONObject().put("data", data).put("marcar", marcar).put("notas", notas)
+        executar(if (marcar) "A marcar…" else "A tirar…", "previsto", p,
+            if (marcar) "Dia marcado como previsto." else "Dia deixou de estar previsto.")
     }
 
     fun apagar(d: Dia) {

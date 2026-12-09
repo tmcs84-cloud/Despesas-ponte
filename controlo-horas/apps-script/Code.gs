@@ -153,6 +153,7 @@ function doPost(e) {
         case 'pagarMes': out = pagarMes_(req); break;
         case 'registarPagamento': out = registarPagamento_(req); break;
         case 'apagarPagamento': out = apagarPagamento_(req); break;
+        case 'previsto': out = previsto_(req); break;
         default: throw new Error('Ação desconhecida: ' + req.action);
       }
       out.ok = true;
@@ -234,7 +235,7 @@ function tudo_() {
       });
     });
   }
-  return { dias: dias, pagamentos: lerPagamentos_(), valorHora: valorPadrao_(), folha: livro_().getUrl() };
+  return { dias: dias, pagamentos: lerPagamentos_(), previstos: lerPrevistos_(), valorHora: valorPadrao_(), folha: livro_().getUrl() };
 }
 
 /* ---------- escrita ---------- */
@@ -288,6 +289,7 @@ function guardarDia_(req) {
   }
   if (!row) row = sh.getLastRow() + 1;
   escreverLinha_(sh, row, d, me, ms, te, ts, vh, rec, str_(req.notas), minsDiretos);
+  tirarPrevisto_(d); // o dia já foi trabalhado: deixa de ser só previsto
   ordenar_(sh);
   // As fórmulas referem a própria linha: depois de ordenar, volta a escrevê-las.
   refazerFormulas_(sh);
@@ -432,5 +434,52 @@ function pagarMes_(req) {
     var valor = Math.round(mins / 60 * (num_(r[C.valorHora - 1]) || 0) * 100) / 100;
     sh.getRange(i + 2, C.recebido).setValue(valor);
   });
+  return tudo_();
+}
+
+
+/* ---------- dias previstos (dias em que se conta ir trabalhar) ---------- */
+
+function folhaPrevistos_() {
+  var ss = livro_();
+  var sh = ss.getSheetByName('Previstos');
+  if (!sh) {
+    sh = ss.insertSheet('Previstos');
+    sh.getRange(1, 1, 1, 2).setValues([['Data', 'Notas']]).setFontWeight('bold')
+      .setBackground('#1F4E5F').setFontColor('#FFFFFF');
+    sh.setFrozenRows(1);
+    sh.getRange('A:A').setNumberFormat('dd/mm/yyyy');
+    sh.setColumnWidth(2, 260);
+  }
+  return sh;
+}
+
+function lerPrevistos_() {
+  var sh = livro_().getSheetByName('Previstos');
+  if (!sh || sh.getLastRow() < 2) return [];
+  var out = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    var d = dataTxt_(r[0]);
+    if (d) out.push({ data: d, notas: str_(r[1]) });
+  });
+  return out;
+}
+
+function tirarPrevisto_(d) {
+  var sh = livro_().getSheetByName('Previstos');
+  if (!sh || sh.getLastRow() < 2) return;
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (var i = vals.length - 1; i >= 0; i--) if (dataTxt_(vals[i][0]) === d) sh.deleteRow(i + 2);
+}
+
+function previsto_(req) {
+  var d = str_(req.data);
+  var dt = data_(d);
+  tirarPrevisto_(d);
+  if (req.marcar === true || req.marcar === 'true') {
+    var sh = folhaPrevistos_();
+    sh.appendRow([dt, str_(req.notas)]);
+    if (sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, 2).sort(1);
+  }
   return tudo_();
 }
