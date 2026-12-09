@@ -187,15 +187,28 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     IconButton(onClick = { vm.mes = mes.plusMonths(1) }) { Icon(Icons.Filled.ChevronRight, "Mês seguinte") }
                 }
                 val emAtraso = arred(vm.dias.filter { it.dData?.isBefore(mes.atDay(1)) == true }.sumOf { it.falta })
-                CartaoTotais("Total do mês", t, destaque = true, emAtraso = emAtraso)
+                val aReceber = arred(t.falta + emAtraso)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Total a receber", style = MaterialTheme.typography.labelLarge)
+                        Text(euros(aReceber), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                            color = if (aReceber > 0) CorPorPagar else CorPago)
+                        if (emAtraso > 0.0) Text("Inclui ${euros(emAtraso)} de meses anteriores",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Calendario(vm, mes)
+                Legenda()
+                CartaoTotais("Total do mês", t, emAtraso = emAtraso)
                 val faltaTudo = arred(vm.dias.sumOf { it.falta })
                 Button(onClick = { receber = true }, enabled = faltaTudo > 0.0,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CorPago)) {
                     Icon(Icons.Filled.Payments, null); Spacer(Modifier.width(8.dp)); Text("Recebi um pagamento")
                 }
-                Calendario(vm, mes)
-                Legenda()
                 Semanas(vm, mes)
                 ListaPagamentos(vm, mes) { anular = it }
                 if (t.falta > 0.0) {
