@@ -162,8 +162,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         p.partes.firstOrNull { it.first == data }?.let { p to it.second }
     }
 
-    fun registarPagamento(valor: Double, data: LocalDate, notas: String) {
+    /** Dinheiro adiantado que ainda não pagou nenhum dia. */
+    val adiantado get() = arred(pagamentos.filter { it.adiantamento }.sumOf { it.sobrou })
+
+    fun registarPagamento(valor: Double, data: LocalDate, notas: String, adiantamento: Boolean) {
         val p = JSONObject().put("valor", valor).put("data", data.toString()).put("notas", notas)
+            .put("tipo", if (adiantamento) "adiantamento" else "bonus")
         executar("A registar o pagamento…", "registarPagamento", p,
             "Pagamento de ${euros(valor)} registado.", fechar = false)
     }

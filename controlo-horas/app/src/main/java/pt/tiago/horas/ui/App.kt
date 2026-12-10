@@ -209,8 +209,12 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
                 )
                 CartaoTotais("Total do mês", t, emAtraso = emAtraso)
-                val faltaTudo = arred(vm.dias.sumOf { it.falta })
-                Button(onClick = { receber = true }, enabled = faltaTudo > 0.0,
+                if (vm.adiantado > 0.0) Text(
+                    "Tens ${euros(vm.adiantado)} adiantados: pagam sozinhos os próximos dias que meteres.",
+                    color = CorPago, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
+                )
+                Button(onClick = { receber = true },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CorPago)) {
                     Icon(Icons.Filled.Payments, null); Spacer(Modifier.width(8.dp)); Text("Recebi um pagamento")
@@ -405,6 +409,7 @@ private fun DialogoPagamento(vm: AppViewModel, fechar: () -> Unit) {
     var txt by remember { mutableStateOf("") }
     var notas by remember { mutableStateOf("") }
     var data by remember { mutableStateOf(LocalDate.now()) }
+    var adiantamento by remember { mutableStateOf(false) }
     val v = numero(txt)
     val (partes, sobra) = repartir(vm.dias, v ?: 0.0)
     val faltaTudo = arred(vm.dias.sumOf { it.falta })
@@ -423,7 +428,7 @@ private fun DialogoPagamento(vm: AppViewModel, fechar: () -> Unit) {
                 CampoData(data) { data = it }
                 OutlinedTextField(notas, { notas = it }, label = { Text("Nota (ex.: dinheiro, transferência)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (partes.isNotEmpty()) {
+                if (partes.isNotEmpty() || sobra > 0) {
                     HorizontalDivider()
                     Text("Fica assim:", fontWeight = FontWeight.SemiBold)
                     partes.forEach { p ->
@@ -445,13 +450,29 @@ private fun DialogoPagamento(vm: AppViewModel, fechar: () -> Unit) {
                     val depois = arred(faltaTudo - (v ?: 0.0) + sobra)
                     LinhaValor("Continua em dívida", euros(depois), forte = true,
                         cor = if (depois > 0) CorPorPagar else CorPago)
-                    if (sobra > 0) Text("Bónus: ${euros(sobra)} a mais, ficam para ti (não contam para os próximos dias).",
-                        color = CorPago, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                    if (sobra > 0) {
+                        HorizontalDivider()
+                        Text("Sobram ${euros(sobra)}. O que fazer com eles?", fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth().clickable { adiantamento = false }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = !adiantamento, onClick = { adiantamento = false })
+                            Column {
+                                Text("Bónus", fontWeight = FontWeight.Medium)
+                                Text("Ficam para mim, não contam para os próximos dias.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().clickable { adiantamento = true }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = adiantamento, onClick = { adiantamento = true })
+                            Column {
+                                Text("Adiantamento", fontWeight = FontWeight.Medium)
+                                Text("Pagam sozinhos os próximos dias de trabalho.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = fechar) { Text("Cancelar") }
                     Button(enabled = v != null && v > 0, onClick = {
-                        fechar(); vm.registarPagamento(v!!, data, notas.trim())
+                        fechar(); vm.registarPagamento(v!!, data, notas.trim(), adiantamento && sobra > 0)
                     }) { Text("Registar") }
                 }
             }
@@ -487,7 +508,9 @@ private fun ListaPagamentos(vm: AppViewModel, mes: YearMonth, anular: (Pagamento
                             Text(euros(v), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (p.sobrou > 0) Text("  Bónus: ${euros(p.sobrou)}", style = MaterialTheme.typography.bodySmall, color = CorPago, fontWeight = FontWeight.SemiBold)
+                    if (p.sobrou > 0) Text(
+                        if (p.adiantamento) "  Adiantamento por usar: ${euros(p.sobrou)}" else "  Bónus: ${euros(p.sobrou)}",
+                        style = MaterialTheme.typography.bodySmall, color = CorPago, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -651,7 +674,7 @@ private fun EditorDia(vm: AppViewModel, inicial: Dia) {
                                         color = if (pct >= 100) CorPago else CorParcial)
                                 }
                                 Text("Num pagamento de ${euros(p.valor)}" +
-                                        (if (p.sobrou > 0) " (com ${euros(p.sobrou)} de bónus)" else ""),
+                                        (if (p.adiantamento) " (dinheiro adiantado)" else if (p.sobrou > 0) " (com ${euros(p.sobrou)} de bónus)" else ""),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

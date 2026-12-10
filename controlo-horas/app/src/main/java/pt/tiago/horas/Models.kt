@@ -62,8 +62,11 @@ data class Previsto(val data: String, val notas: String = "") {
 /** Um pagamento recebido do patrão, repartido pelos dias por pagar. */
 data class Pagamento(
     val row: Int, val data: String, val valor: Double, val notas: String,
-    val sobrou: Double, val partes: List<Pair<String, Double>>
+    val sobrou: Double, val partes: List<Pair<String, Double>>,
+    /** "bonus" (o que sobra fica para mim) ou "adiantamento" (paga os próximos dias). */
+    val tipo: String = "bonus"
 ) {
+    val adiantamento get() = tipo == "adiantamento"
     val dData: LocalDate? get() = dataOuNull(data)
 
     companion object {
@@ -71,6 +74,7 @@ data class Pagamento(
             row = o.optInt("row"), data = o.optString("data"),
             valor = o.optDouble("valor", 0.0), notas = o.optString("notas"),
             sobrou = o.optDouble("sobrou", 0.0),
+            tipo = o.optString("tipo", "bonus"),
             partes = o.optString("reparticao").split(";").mapNotNull { s ->
                 val p = s.split("=")
                 if (p.size == 2) p[1].toDoubleOrNull()?.let { p[0] to it } else null

@@ -299,6 +299,7 @@ function guardarDia_(req) {
   ordenar_(sh);
   // As fórmulas referem a própria linha: depois de ordenar, volta a escrevê-las.
   refazerFormulas_(sh);
+  aplicarAdiantamentos_(); // se houver dinheiro adiantado, paga já este dia
   return tudo_();
 }
 
@@ -342,16 +343,20 @@ function valorHora_(req) {
  * Cada pagamento fica numa linha do separador "Pagamentos" e é repartido pelos
  * dias por pagar, do mais antigo para o mais recente. A coluna "Repartição"
  * guarda quanto foi para cada dia (aaaa-mm-dd=valor;...) para se poder anular.
- * O que sobra depois de pagar tudo é um bónus do patrão: fica registado e não
- * conta para os dias seguintes. */
+ * O que sobra depois de pagar tudo pode ser:
+ *  - "Bónus": fica para o Tiago e não conta para os dias seguintes;
+ *  - "Adiantamento": fica guardado e paga sozinho os próximos dias de trabalho
+ *    (a coluna "Bónus/Sobrou" mostra quanto ainda falta usar). */
 
-var CAB_PAG = ['Data do pagamento', 'Valor', 'Notas', 'Dias pagos', 'Bónus', 'Repartição'];
+var CAB_PAG = ['Data do pagamento', 'Valor', 'Notas', 'Dias pagos', 'Bónus', 'Repartição', 'Tipo'];
 
 function folhaPagamentos_() {
   var ss = livro_();
   var sh = ss.getSheetByName('Pagamentos');
   if (sh) {
     if (str_(sh.getRange(1, 5).getValue()) === 'Sobrou') sh.getRange(1, 5).setValue('Bónus');
+    if (!str_(sh.getRange(1, 7).getValue())) sh.getRange(1, 7).setValue('Tipo').setFontWeight('bold')
+      .setBackground('#1F4E5F').setFontColor('#FFFFFF');
     return sh;
   }
   sh = ss.insertSheet('Pagamentos', 1);
@@ -374,31 +379,29 @@ function lerPagamentos_() {
   return sh.getRange(2, 1, sh.getLastRow() - 1, CAB_PAG.length).getValues().map(function (r, i) {
     return {
       row: i + 2, data: dataTxt_(r[0]), valor: num_(r[1]) || 0, notas: str_(r[2]),
-      sobrou: num_(r[4]) || 0, reparticao: str_(r[5])
+      sobrou: num_(r[4]) || 0, reparticao: str_(r[5]),
+      tipo: str_(r[6]) === 'Adiantamento' ? 'adiantamento' : 'bonus'
     };
   }).filter(function (p) { return p.data; });
 }
 
 function centimos_(v) { return Math.round(v * 100); }
 
-function registarPagamento_(req) {
-  var valor = num_(req.valor);
-  if (valor === null || valor <= 0) throw new Error('Mete o valor que recebeste.');
-  var dataPag = str_(req.data);
-  data_(dataPag);
+/* Põe "resto" (cêntimos) nos dias por pagar, do mais antigo para o mais recente.
+ * Devolve o que sobrou e a repartição feita. */
+function repartir_(resto) {
   var sh = registos_();
   var last = sh.getLastRow();
-  var resto = centimos_(valor);
   var partes = [], textos = [];
-  if (last >= 2) {
+  if (last >= 2 && resto > 0) {
     var vals = sh.getRange(2, 1, last - 1, CAB.length).getValues();
-    // dias por ordem de data (a folha já está ordenada, mas por segurança)
-    var linhas = vals.map(function (r, i) { return { r: r, row: i + 2, d: dataTxt_(r[0]) }; })
+    var horasTxt = sh.getRange(2, C.horas, last - 1, 1).getDisplayValues();
+    var linhas = vals.map(function (r, i) { return { r: r, row: i + 2, d: dataTxt_(r[0]), h: horasTxt[i][0] }; })
       .filter(function (x) { return x.d; })
       .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
     for (var k = 0; k < linhas.length && resto > 0; k++) {
       var x = linhas[k];
-      var mins = Math.round((num_(x.r[C.horas - 1]) || 0) * 1440);
+      var mins = minutosTxt_(x.h);
       var devido = centimos_(mins / 60 * (num_(x.r[C.valorHora - 1]) || 0));
       var rec = centimos_(num_(x.r[C.recebido - 1]) || 0);
       var falta = devido - rec;
@@ -411,9 +414,39 @@ function registarPagamento_(req) {
       textos.push(p[2] + '/' + p[1] + ': ' + (poe / 100).toFixed(2).replace('.', ',') + ' €' + (poe < falta ? ' (parte)' : ''));
     }
   }
+  return { resto: resto, partes: partes, textos: textos };
+}
+
+function registarPagamento_(req) {
+  var valor = num_(req.valor);
+  if (valor === null || valor <= 0) throw new Error('Mete o valor que recebeste.');
+  var dataPag = str_(req.data);
+  data_(dataPag);
+  var r = repartir_(centimos_(valor));
+  var tipo = str_(req.tipo) === 'adiantamento' ? 'Adiantamento' : 'Bónus';
   var ps = folhaPagamentos_();
-  ps.appendRow([data_(dataPag), valor, str_(req.notas), textos.join(' · ') || '—', resto / 100, partes.join(';')]);
+  ps.appendRow([data_(dataPag), valor, str_(req.notas), r.textos.join(' · ') || '—', r.resto / 100, r.partes.join(';'), tipo]);
   return tudo_();
+}
+
+/* Usa o dinheiro adiantado que ainda não foi gasto para pagar os dias por pagar.
+ * Corre sempre que se guarda um dia. */
+function aplicarAdiantamentos_() {
+  var ps = livro_().getSheetByName('Pagamentos');
+  if (!ps || ps.getLastRow() < 2) return;
+  var vals = ps.getRange(2, 1, ps.getLastRow() - 1, CAB_PAG.length).getValues();
+  var lista = vals.map(function (r, i) { return { r: r, row: i + 2, d: dataTxt_(r[0]) }; })
+    .filter(function (x) { return x.d && str_(x.r[6]) === 'Adiantamento' && (num_(x.r[4]) || 0) > 0; })
+    .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  lista.forEach(function (x) {
+    var r = repartir_(centimos_(num_(x.r[4]) || 0));
+    if (!r.partes.length) return;
+    var txt = str_(x.r[3]);
+    txt = (txt && txt !== '—' ? txt + ' · ' : '') + r.textos.join(' · ');
+    var rep = str_(x.r[5]);
+    rep = (rep ? rep + ';' : '') + r.partes.join(';');
+    ps.getRange(x.row, 4, 1, 3).setValues([[txt, r.resto / 100, rep]]);
+  });
 }
 
 /* Anula um pagamento: tira de cada dia o que lá tinha sido posto. */
