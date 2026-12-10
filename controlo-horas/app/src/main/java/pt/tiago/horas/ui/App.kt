@@ -150,6 +150,10 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
             TopAppBar(
                 title = { Text("Controlo de Horas") },
                 actions = {
+                    TextButton(onClick = { vm.abrir(LocalDate.now()) }) {
+                        Icon(Icons.Filled.Add, null, tint = Color.White)
+                        Text("Hoje", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
                     IconButton(onClick = { vm.carregar() }) { Icon(Icons.Filled.Refresh, "Atualizar") }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mais") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -167,20 +171,13 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                 colors = barra()
             )
         },
-        floatingActionButton = {
-            if (vista == 0) ExtendedFloatingActionButton(
-                onClick = { vm.abrir(LocalDate.now()) },
-                icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Hoje") })
-        },
         snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (vm.aCarregar) LinearProgressIndicator(Modifier.fillMaxWidth())
             TabRow(selectedTabIndex = vista) {
-                listOf("Mês" to Icons.Filled.CalendarMonth, "Ano" to Icons.Filled.CalendarViewMonth,
-                    "Contas" to Icons.Filled.Euro).forEachIndexed { i, (nome, icone) ->
-                    Tab(selected = vista == i, onClick = { vista = i }, text = { Text(nome) },
-                        icon = { Icon(icone, null) })
+                listOf("Mês", "Ano", "Contas").forEachIndexed { i, nome ->
+                    Tab(selected = vista == i, onClick = { vista = i }, text = { Text(nome) })
                 }
             }
             if (vista == 1) {
@@ -189,10 +186,10 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(if (vista == 0) 8.dp else 12.dp)
             ) {
                 // mês
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { vm.mes = mes.minusMonths(1) }) { Icon(Icons.Filled.ChevronLeft, "Mês anterior") }
                     Text(
                         mesTxt(mes.atDay(1)), Modifier.weight(1f), textAlign = TextAlign.Center,
@@ -206,12 +203,15 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Total a receber", style = MaterialTheme.typography.labelLarge)
-                        Text(euros(aReceber), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Total a receber", style = MaterialTheme.typography.labelLarge)
+                            if (emAtraso > 0.0) Text("Inclui ${euros(emAtraso)} de meses anteriores",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(euros(aReceber), fontSize = 24.sp, fontWeight = FontWeight.Bold,
                             color = if (aReceber > 0) CorPorPagar else CorPago)
-                        if (emAtraso > 0.0) Text("Inclui ${euros(emAtraso)} de meses anteriores",
-                            style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 if (vista == 0) {
@@ -223,13 +223,19 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     color = CorPrevisto, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
                 )
-                Button(onClick = { receber = true },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CorPago)) {
-                    Icon(Icons.Filled.Payments, null); Spacer(Modifier.width(8.dp)); Text("Recebi um pagamento")
-                }
-                OutlinedButton(onClick = { vista = 2 }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Euro, null); Spacer(Modifier.width(8.dp)); Text("Ver as contas do mês")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { receber = true },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CorPago)) {
+                        Icon(Icons.Filled.Payments, null); Spacer(Modifier.width(6.dp))
+                        Text("Recebi um pagamento", textAlign = TextAlign.Center, lineHeight = 16.sp)
+                    }
+                    OutlinedButton(onClick = { vista = 2 }, modifier = Modifier.weight(1f).height(52.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        Icon(Icons.Filled.Euro, null); Spacer(Modifier.width(6.dp))
+                        Text("Contas do mês", textAlign = TextAlign.Center, lineHeight = 16.sp)
+                    }
                 }
                 } else {
                 CartaoTotais("Total do mês", t, emAtraso = emAtraso)
@@ -259,7 +265,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                 }
                 MesesDoAno(vm, mes.year) { m -> vm.mes = m }
                 }
-                Spacer(Modifier.height(88.dp))
+                Spacer(Modifier.height(if (vista == 0) 8.dp else 24.dp))
             }
         }
     }
@@ -332,7 +338,7 @@ private fun Calendario(vm: AppViewModel, mes: YearMonth) {
     val total = mes.lengthOfMonth()
     val semanas = (vazios + total + 6) / 7
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 NOMES_DIAS.forEach {
                     Text(it, Modifier.weight(1f), textAlign = TextAlign.Center,
@@ -340,11 +346,11 @@ private fun Calendario(vm: AppViewModel, mes: YearMonth) {
                 }
             }
             for (s in 0 until semanas) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     for (c in 0 until 7) {
                         val n = s * 7 + c - vazios + 1
                         if (n < 1 || n > total) {
-                            Spacer(Modifier.weight(1f).height(58.dp))
+                            Spacer(Modifier.weight(1f).height(46.dp))
                         } else {
                             val d = mes.atDay(n)
                             CelulaDia(d, vm.dia(d), vm.previsto(d) != null, d == hoje, Modifier.weight(1f)) { vm.abrir(d) }
@@ -366,7 +372,7 @@ private fun CelulaDia(d: LocalDate, dia: Dia?, previsto: Boolean, hoje: Boolean,
         soPrevisto -> CorPrevisto
         else -> MaterialTheme.colorScheme.onSurface
     }
-    var m = modifier.height(58.dp).clip(forma).background(fundo, forma)
+    var m = modifier.height(46.dp).clip(forma).background(fundo, forma)
     if (soPrevisto) m = m.border(2.dp, CorPrevisto, forma)
     if (hoje) m = m.border(2.dp, MaterialTheme.colorScheme.secondary, forma)
     Column(
@@ -374,10 +380,12 @@ private fun CelulaDia(d: LocalDate, dia: Dia?, previsto: Boolean, hoje: Boolean,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("${d.dayOfMonth}", color = texto, fontWeight = if (hoje) FontWeight.Bold else FontWeight.Normal)
-        if (dia != null) Text(horasTxt(dia.minutos), color = texto, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        if (soPrevisto) Text("Prev.", color = texto, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        if (dia != null && dia.notas.isNotBlank()) Icon(Icons.Filled.EditNote, "Tem notas", tint = texto, modifier = Modifier.size(12.dp))
+        Text("${d.dayOfMonth}", color = texto, fontSize = 14.sp, lineHeight = 15.sp,
+            fontWeight = if (hoje) FontWeight.Bold else FontWeight.Normal)
+        if (dia != null) Text(horasTxt(dia.minutos), color = texto, fontSize = 11.sp, lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (soPrevisto) Text("Prev.", color = texto, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (dia != null && dia.notas.isNotBlank()) Icon(Icons.Filled.EditNote, "Tem notas", tint = texto, modifier = Modifier.size(10.dp))
     }
 }
 
