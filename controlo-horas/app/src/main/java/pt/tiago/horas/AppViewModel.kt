@@ -162,6 +162,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         p.partes.firstOrNull { it.first == data }?.let { p to it.second }
     }
 
+    /** Bónus recebidos (o que sobrou dos pagamentos marcados como bónus) num mês. */
+    fun bonusDoMes(m: YearMonth) = arred(pagamentos.filter { !it.adiantamento && it.dData?.let { d -> YearMonth.from(d) == m } == true }.sumOf { it.sobrou })
+    fun bonusDoAno(ano: Int) = arred(pagamentos.filter { !it.adiantamento && it.dData?.year == ano }.sumOf { it.sobrou })
+
     /** Dinheiro adiantado que ainda não pagou nenhum dia. */
     val adiantado get() = arred(pagamentos.filter { it.adiantamento }.sumOf { it.sobrou })
 

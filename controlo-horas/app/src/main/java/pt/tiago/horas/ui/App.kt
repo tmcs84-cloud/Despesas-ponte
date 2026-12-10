@@ -233,6 +233,13 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                 }
                 } else {
                 CartaoTotais("Total do mês", t, emAtraso = emAtraso)
+                val bonusMes = vm.bonusDoMes(mes)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LinhaValor("Bónus recebidos neste mês", euros(bonusMes), forte = true, cor = CorPago)
+                        LinhaValor("Bónus recebidos em ${mes.year}", euros(vm.bonusDoAno(mes.year)), cor = CorPago)
+                    }
+                }
                 if (vm.adiantado > 0.0) Text(
                     "Tens ${euros(vm.adiantado)} adiantados: pagam sozinhos os próximos dias que meteres.",
                     color = CorPago, fontWeight = FontWeight.SemiBold,
@@ -453,7 +460,8 @@ private fun MiniMes(vm: AppViewModel, mes: YearMonth, modifier: Modifier, abrir:
 /** Resumo de cada mês do ano: horas, valor, recebido e o que falta. */
 @Composable
 private fun MesesDoAno(vm: AppViewModel, ano: Int, abrir: (YearMonth) -> Unit) {
-    val meses = (1..12).map { YearMonth.of(ano, it) }.map { it to totais(vm.diasDoMes(it)) }.filter { it.second.dias > 0 }
+    val meses = (1..12).map { YearMonth.of(ano, it) }.map { it to totais(vm.diasDoMes(it)) }
+        .filter { it.second.dias > 0 || vm.bonusDoMes(it.first) > 0 }
     if (meses.isEmpty()) return
     val tAno = totais(vm.dias.filter { it.dData?.year == ano })
     Text("Meses de $ano", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -466,6 +474,8 @@ private fun MesesDoAno(vm: AppViewModel, ano: Int, abrir: (YearMonth) -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(mesTxt(m.atDay(1)).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Medium)
                         Text("Recebido ${euros(t.recebido)}", style = MaterialTheme.typography.bodySmall, color = CorPago)
+                        val b = vm.bonusDoMes(m)
+                        if (b > 0) Text("Bónus ${euros(b)}", style = MaterialTheme.typography.bodySmall, color = CorPago)
                         if (t.falta > 0) Text("Falta receber ${euros(t.falta)}",
                             style = MaterialTheme.typography.bodySmall, color = CorPorPagar)
                     }
@@ -478,6 +488,7 @@ private fun MesesDoAno(vm: AppViewModel, ano: Int, abrir: (YearMonth) -> Unit) {
             HorizontalDivider()
             LinhaValor("Ano: ${horasTxt(tAno.minutos)}", euros(tAno.valor), forte = true)
             LinhaValor("Recebido no ano", euros(tAno.recebido), cor = CorPago)
+            LinhaValor("Bónus no ano", euros(vm.bonusDoAno(ano)), cor = CorPago)
             LinhaValor("Falta receber no ano", euros(tAno.falta), cor = if (tAno.falta > 0) CorPorPagar else CorPago)
             Spacer(Modifier.height(8.dp))
         }
