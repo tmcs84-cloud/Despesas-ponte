@@ -341,14 +341,19 @@ function valorHora_(req) {
 /* ---------- pagamentos do patrão ----------
  * Cada pagamento fica numa linha do separador "Pagamentos" e é repartido pelos
  * dias por pagar, do mais antigo para o mais recente. A coluna "Repartição"
- * guarda quanto foi para cada dia (aaaa-mm-dd=valor;...) para se poder anular. */
+ * guarda quanto foi para cada dia (aaaa-mm-dd=valor;...) para se poder anular.
+ * O que sobra depois de pagar tudo é um bónus do patrão: fica registado e não
+ * conta para os dias seguintes. */
 
-var CAB_PAG = ['Data do pagamento', 'Valor', 'Notas', 'Dias pagos', 'Sobrou', 'Repartição'];
+var CAB_PAG = ['Data do pagamento', 'Valor', 'Notas', 'Dias pagos', 'Bónus', 'Repartição'];
 
 function folhaPagamentos_() {
   var ss = livro_();
   var sh = ss.getSheetByName('Pagamentos');
-  if (sh) return sh;
+  if (sh) {
+    if (str_(sh.getRange(1, 5).getValue()) === 'Sobrou') sh.getRange(1, 5).setValue('Bónus');
+    return sh;
+  }
   sh = ss.insertSheet('Pagamentos', 1);
   sh.getRange(1, 1, 1, CAB_PAG.length).setValues([CAB_PAG]).setFontWeight('bold')
     .setBackground('#1F4E5F').setFontColor('#FFFFFF');

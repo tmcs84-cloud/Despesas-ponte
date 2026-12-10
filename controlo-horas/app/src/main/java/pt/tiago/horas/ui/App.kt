@@ -445,8 +445,8 @@ private fun DialogoPagamento(vm: AppViewModel, fechar: () -> Unit) {
                     val depois = arred(faltaTudo - (v ?: 0.0) + sobra)
                     LinhaValor("Continua em dívida", euros(depois), forte = true,
                         cor = if (depois > 0) CorPorPagar else CorPago)
-                    if (sobra > 0) Text("Recebeste ${euros(sobra)} a mais do que estava em dívida.",
-                        color = CorParcial, style = MaterialTheme.typography.bodySmall)
+                    if (sobra > 0) Text("Bónus: ${euros(sobra)} a mais, ficam para ti (não contam para os próximos dias).",
+                        color = CorPago, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = fechar) { Text("Cancelar") }
@@ -487,7 +487,7 @@ private fun ListaPagamentos(vm: AppViewModel, mes: YearMonth, anular: (Pagamento
                             Text(euros(v), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (p.sobrou > 0) Text("  Sobrou ${euros(p.sobrou)}", style = MaterialTheme.typography.bodySmall, color = CorParcial)
+                    if (p.sobrou > 0) Text("  Bónus: ${euros(p.sobrou)}", style = MaterialTheme.typography.bodySmall, color = CorPago, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
