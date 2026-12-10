@@ -665,13 +665,10 @@ private fun EditorDia(vm: AppViewModel, inicial: Dia) {
                         HorizontalDivider()
                         Text("Quando foi pago:", style = MaterialTheme.typography.labelLarge)
                         pags.forEach { (p, v) ->
-                            val pct = if (atual.valor > 0) Math.round(v / atual.valor * 100) else 0L
                             Column(Modifier.fillMaxWidth()) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("${euros(v)} pagos a ${dataCurta(p.dData!!)}", Modifier.weight(1f),
                                         fontWeight = FontWeight.SemiBold, color = CorPago)
-                                    Text("$pct% do dia", fontWeight = FontWeight.SemiBold,
-                                        color = if (pct >= 100) CorPago else CorParcial)
                                 }
                                 Text("Num pagamento de ${euros(p.valor)}" +
                                         (if (p.adiantamento) " (dinheiro adiantado)" else if (p.sobrou > 0) " (com ${euros(p.sobrou)} de bónus)" else ""),
