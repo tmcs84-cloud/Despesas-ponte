@@ -132,6 +132,9 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
     var confirmarPago by remember { mutableStateOf(false) }
     var receber by remember { mutableStateOf(false) }
     var anular by remember { mutableStateOf<Pagamento?>(null) }
+    // 0 = mês, 1 = ano, 2 = contas
+    var vista by remember { mutableStateOf(0) }
+    BackHandler(enabled = vista != 0) { vista = 0 }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.aviso) {
         vm.aviso?.let {
@@ -165,7 +168,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (vista == 0) ExtendedFloatingActionButton(
                 onClick = { vm.abrir(LocalDate.now()) },
                 icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Hoje") })
         },
@@ -173,6 +176,17 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (vm.aCarregar) LinearProgressIndicator(Modifier.fillMaxWidth())
+            TabRow(selectedTabIndex = vista) {
+                listOf("Mês" to Icons.Filled.CalendarMonth, "Ano" to Icons.Filled.CalendarViewMonth,
+                    "Contas" to Icons.Filled.Euro).forEachIndexed { i, (nome, icone) ->
+                    Tab(selected = vista == i, onClick = { vista = i }, text = { Text(nome) },
+                        icon = { Icon(icone, null) })
+                }
+            }
+            if (vista == 1) {
+                VistaAno(vm) { m -> vm.mes = m; vista = 0 }
+                return@Column
+            }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -200,6 +214,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                             style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                if (vista == 0) {
                 Calendario(vm, mes)
                 Legenda()
                 val nPrev = vm.previstosDoMes(mes).size
@@ -208,6 +223,15 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     color = CorPrevisto, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
                 )
+                Button(onClick = { receber = true },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CorPago)) {
+                    Icon(Icons.Filled.Payments, null); Spacer(Modifier.width(8.dp)); Text("Recebi um pagamento")
+                }
+                OutlinedButton(onClick = { vista = 2 }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Euro, null); Spacer(Modifier.width(8.dp)); Text("Ver as contas do mês")
+                }
+                } else {
                 CartaoTotais("Total do mês", t, emAtraso = emAtraso)
                 if (vm.adiantado > 0.0) Text(
                     "Tens ${euros(vm.adiantado)} adiantados: pagam sozinhos os próximos dias que meteres.",
@@ -225,6 +249,8 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     OutlinedButton(onClick = { confirmarPago = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.DoneAll, null); Spacer(Modifier.width(8.dp)); Text("Marcar o mês todo como pago")
                     }
+                }
+                MesesDoAno(vm, mes.year) { m -> vm.mes = m }
                 }
                 Spacer(Modifier.height(88.dp))
             }
@@ -345,6 +371,116 @@ private fun CelulaDia(d: LocalDate, dia: Dia?, previsto: Boolean, hoje: Boolean,
         if (dia != null) Text(horasTxt(dia.minutos), color = texto, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         if (soPrevisto) Text("Prev.", color = texto, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         if (dia != null && dia.notas.isNotBlank()) Icon(Icons.Filled.EditNote, "Tem notas", tint = texto, modifier = Modifier.size(12.dp))
+    }
+}
+
+/* ---------------- ano inteiro: os 12 meses em pequenino ---------------- */
+
+@Composable
+private fun VistaAno(vm: AppViewModel, abrirMes: (YearMonth) -> Unit) {
+    var ano by remember { mutableStateOf(vm.mes.year) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { ano-- }) { Icon(Icons.Filled.ChevronLeft, "Ano anterior") }
+            Text("$ano", Modifier.weight(1f), textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            IconButton(onClick = { ano++ }) { Icon(Icons.Filled.ChevronRight, "Ano seguinte") }
+        }
+        Legenda()
+        for (linha in 0 until 6) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (c in 0 until 2) {
+                    val m = YearMonth.of(ano, linha * 2 + c + 1)
+                    MiniMes(vm, m, Modifier.weight(1f)) { abrirMes(m) }
+                }
+            }
+        }
+        Text("Toca num mês para o abrir.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MiniMes(vm: AppViewModel, mes: YearMonth, modifier: Modifier, abrir: () -> Unit) {
+    val hoje = LocalDate.now()
+    val vazios = mes.atDay(1).dayOfWeek.value - 1
+    val total = mes.lengthOfMonth()
+    val semanas = (vazios + total + 6) / 7
+    val t = totais(vm.diasDoMes(mes))
+    Card(modifier.clickable(onClick = abrir)) {
+        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(mesTxt(mes.atDay(1)).substringBefore(" ").replaceFirstChar { it.uppercase() },
+                fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth()) {
+                NOMES_DIAS.forEach {
+                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            for (s in 0 until 6) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    for (c in 0 until 7) {
+                        val n = s * 7 + c - vazios + 1
+                        if (s >= semanas || n < 1 || n > total) {
+                            Spacer(Modifier.weight(1f).height(18.dp))
+                        } else {
+                            val d = mes.atDay(n)
+                            val dia = vm.dia(d)
+                            val previsto = dia == null && vm.previsto(d) != null
+                            val forma = RoundedCornerShape(4.dp)
+                            var m = Modifier.weight(1f).height(18.dp).clip(forma)
+                                .background(dia?.let { corEstado(it.estado) } ?: Color.Transparent, forma)
+                            if (previsto) m = m.border(1.dp, CorPrevisto, forma)
+                            if (d == hoje) m = m.border(1.5.dp, MaterialTheme.colorScheme.secondary, forma)
+                            Box(m, contentAlignment = Alignment.Center) {
+                                Text("$n", fontSize = 9.sp, maxLines = 1,
+                                    color = if (dia != null) Color.White else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+            Text(if (t.dias > 0) "${horasTxt(t.minutos)} · ${euros(t.valor)}" else " ",
+                fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    }
+}
+
+/** Resumo de cada mês do ano: horas, valor, recebido e o que falta. */
+@Composable
+private fun MesesDoAno(vm: AppViewModel, ano: Int, abrir: (YearMonth) -> Unit) {
+    val meses = (1..12).map { YearMonth.of(ano, it) }.map { it to totais(vm.diasDoMes(it)) }.filter { it.second.dias > 0 }
+    if (meses.isEmpty()) return
+    val tAno = totais(vm.dias.filter { it.dData?.year == ano })
+    Text("Meses de $ano", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            meses.forEachIndexed { i, (m, t) ->
+                if (i > 0) HorizontalDivider()
+                Row(Modifier.fillMaxWidth().clickable { abrir(m) }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(mesTxt(m.atDay(1)).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Medium)
+                        Text("Recebido ${euros(t.recebido)}", style = MaterialTheme.typography.bodySmall, color = CorPago)
+                        if (t.falta > 0) Text("Falta receber ${euros(t.falta)}",
+                            style = MaterialTheme.typography.bodySmall, color = CorPorPagar)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(horasTxt(t.minutos), fontWeight = FontWeight.Bold)
+                        Text(euros(t.valor), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            HorizontalDivider()
+            LinhaValor("Ano: ${horasTxt(tAno.minutos)}", euros(tAno.valor), forte = true)
+            LinhaValor("Recebido no ano", euros(tAno.recebido), cor = CorPago)
+            LinhaValor("Falta receber no ano", euros(tAno.falta), cor = if (tAno.falta > 0) CorPorPagar else CorPago)
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }
 
