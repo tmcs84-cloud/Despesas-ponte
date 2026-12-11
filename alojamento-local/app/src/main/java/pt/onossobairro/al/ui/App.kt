@@ -50,6 +50,8 @@ fun App(vm: AppViewModel) {
     }
     if (!config && vm.emEdicao == null && vm.mostrarAlerta && vm.carregado) {
         AlertaProxima(vm)
+    } else if (!config && vm.emEdicao == null && vm.mostrarAlertas) {
+        ListaAlertas(vm)
     }
     vm.ocupado?.let { msg ->
         Dialog(onDismissRequest = {}) {
@@ -149,6 +151,63 @@ fun ResumoReserva(r: Reserva) {
     }
 }
 
+/* ---------------- alertas (entrada hoje e nos 4 dias antes) ---------------- */
+
+/** Sininho na barra de cima, com o número de reservas a entrar nos próximos dias. */
+@Composable
+private fun Sininho(vm: AppViewModel) {
+    val n = vm.alertas.size
+    IconButton(onClick = { vm.mostrarAlertas = true }) {
+        BadgedBox(badge = {
+            if (n > 0) Badge(containerColor = Ocre, contentColor = Color.White) { Text("$n") }
+        }) {
+            Icon(if (n > 0) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone, "Alertas")
+        }
+    }
+}
+
+@Composable
+private fun ListaAlertas(vm: AppViewModel) {
+    val hoje = vm.hoje
+    val lista = vm.alertas
+    val fechar = { vm.mostrarAlertas = false }
+    AlertDialog(
+        onDismissRequest = fechar,
+        icon = { Icon(Icons.Filled.NotificationsActive, null, tint = Aviso) },
+        title = { Text("Alertas") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (lista.isEmpty()) Text("Não há entradas hoje nem nos próximos ${Alertas.DIAS_ANTES} dias.")
+                lista.forEach { r -> CartaoAlerta(r, hoje) { fechar(); vm.emEdicao = r } }
+                Text("O alerta aparece no dia da entrada e nos ${Alertas.DIAS_ANTES} dias antes. " +
+                    "Nesses dias também recebes uma notificação às 10h.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = fechar) { Text("OK") } }
+    )
+}
+
+@Composable
+fun CartaoAlerta(r: Reserva, hoje: LocalDate, abrir: () -> Unit) {
+    val n = Alertas.diasParaEntrada(r, hoje) ?: return
+    val cor = if (n == 0L) Aviso else Ocre
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = abrir),
+        colors = CardDefaults.cardColors(containerColor = cor)
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.NotificationsActive, null, tint = Color.White, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(Alertas.titulo(r, hoje), color = Color.White, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall)
+                Text(Alertas.texto(r), color = Color.White, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 /* ---------------- configuração ---------------- */
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,6 +271,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
             TopAppBar(
                 title = { Text("O Nosso Bairro · AL") },
                 actions = {
+                    Sininho(vm)
                     IconButton(onClick = { vm.carregar() }) { Icon(Icons.Filled.Refresh, "Atualizar") }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mais") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -275,6 +335,12 @@ private fun Inicio(vm: AppViewModel) {
             Text("A carregar as reservas…")
             return@Column
         }
+        if (vm.alertas.isNotEmpty()) {
+            Titulo("Alertas")
+            vm.alertas.forEach { r ->
+                CartaoAlerta(r, hoje) { vm.emEdicao = r }
+            }
+        }
         if (vm.emCasa.isNotEmpty()) Titulo("Em casa agora")
         vm.emCasa.forEach { r ->
             CartaoReserva(r, hoje, destaque = true) { vm.emEdicao = r }
@@ -336,7 +402,11 @@ fun CartaoReserva(r: Reserva, hoje: LocalDate, destaque: Boolean = false, abrir:
                 if (r.faltaSiba) Text("⚠ Falta comunicar ao SIBA", color = Aviso, style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold)
             }
-            Text("Nº ${r.numero}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(horizontalAlignment = Alignment.End) {
+                if (Alertas.diasParaEntrada(r, hoje) != null)
+                    Icon(Icons.Filled.NotificationsActive, "Alerta", tint = Aviso, modifier = Modifier.size(22.dp))
+                Text("Nº ${r.numero}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

@@ -15,6 +15,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { Tema { App(vm) } }
+        // Alertas das reservas: pede autorização para notificações (Android 13+).
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+                Alertas.iniciar(this)
+                if (vm.carregado) Alertas.depoisDeCarregar(this, vm.reservas)
+            }.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            Alertas.iniciar(this)
+        }
     }
 
     override fun onRestart() {

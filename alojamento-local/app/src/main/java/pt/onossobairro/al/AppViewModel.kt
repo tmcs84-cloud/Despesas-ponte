@@ -60,6 +60,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val futuras get() = ativas.filter { !it.dEntrada!!.isBefore(hoje) }
 
+    /** Reservas com entrada hoje ou nos próximos 4 dias (sininho de alerta). */
+    val alertas get() = Alertas.comAlerta(reservas, hoje)
+
+    /** Mostra a lista dos alertas. */
+    var mostrarAlertas by mutableStateOf(false)
+
     val porComunicar get() = reservas.filter { it.faltaSiba }.sortedBy { it.dEntrada }
 
     private fun api() = Api(url.trim(), key.trim())
@@ -94,6 +100,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ds = r.optJSONArray("despesas") ?: JSONArray()
         despesas = (0 until ds.length()).map { Despesa.from(ds.getJSONObject(it)) }
         carregado = true
+        Alertas.depoisDeCarregar(getApplication(), reservas)
     }
 
     fun carregar() {

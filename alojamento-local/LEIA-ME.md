@@ -13,6 +13,11 @@ Aplicação Android ligada à folha **Controlo Alojamento Local - O Nosso Bairro
 
 As contas (noites, comissão, IVA, líquido) continuam a ser feitas pelas fórmulas da folha. A aplicação só escreve nas colunas que se preenchem à mão.
 
+## Alertas das reservas
+
+- No dia da entrada e nos 4 dias antes aparece um **sininho** com o número de entradas na barra de cima, um cartão em **Alertas** no Início e um sininho em cada reserva.
+- Nesses dias o telemóvel também mostra uma **notificação às 10h** (uma por reserva, uma vez por dia). Na primeira vez que abres a aplicação, aceita "Permitir notificações".
+
 ## Onde fica cada coisa no Drive
 
 ```
