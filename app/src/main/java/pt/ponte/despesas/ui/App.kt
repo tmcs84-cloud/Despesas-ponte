@@ -297,6 +297,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    AvisoLeituras()
                     if (aba != Aba.Ano) LegendaCores()
                     when (aba) {
                         Aba.Leituras -> EcraLeituras(vm, d)
@@ -308,6 +309,40 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                     }
                     Spacer(Modifier.height(96.dp))
                 }
+            }
+        }
+    }
+}
+
+/* ---------------- lembretes das leituras ---------------- */
+
+/** Faixa no topo: "Enviar a leitura da luz/água", até carregares em "Já enviei". */
+@Composable
+private fun AvisoLeituras() {
+    val ctx = LocalContext.current
+    val v = pt.ponte.despesas.lembretesVersao
+    val lista = remember(v) { pt.ponte.despesas.Lembretes.pendentesHoje(ctx) }
+    lista.forEach { l ->
+        val cor = if (l.tipo == "luz") CorLuz else CorAgua
+        Card(
+            colors = CardDefaults.cardColors(containerColor = cor),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (l.tipo == "luz") Icons.Filled.Bolt else Icons.Filled.WaterDrop, null,
+                    tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(32.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(l.titulo.drop(2).trim(), fontWeight = FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text(l.texto, color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.bodyMedium)
+                }
+                TextButton(onClick = {
+                    pt.ponte.despesas.Lembretes.marcarEnviado(ctx, l.tipo)
+                    pt.ponte.despesas.lembretesVersao++
+                }) { Text("Já enviei", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold) }
             }
         }
     }

@@ -19,6 +19,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) receberFatura(intent)
         setContent { Tema { App(vm) } }
+        // Lembretes da leitura da luz e da água: pede autorização para notificações (Android 13+).
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+                Lembretes.iniciar(this)
+            }.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            Lembretes.iniciar(this)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lembretesVersao++ // para o aviso no ecrã se atualizar
     }
 
     override fun onNewIntent(intent: Intent) {
