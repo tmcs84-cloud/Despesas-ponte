@@ -23,7 +23,7 @@ import androidx.compose.runtime.setValue
  * Lembretes das leituras:
  *  - luz: até dia 1 → avisa no dia 1 e nos dois dias antes (ex.: 30, 31 e 1);
  *  - água: até dia 24 → avisa nos dias 22, 23 e 24;
- *  - internet: a partir do dia 18 → lembra de acrescentar a fatura (até ao fim do mês).
+ *  - internet: dias 17, 18 e 19 → lembra de acrescentar a fatura.
  * Notificação com som e vibração (como na aplicação do Alojamento Local).
  * A notificação só sai quando carregas em "Já enviei" (ou quando acaba o prazo).
  */
@@ -58,8 +58,8 @@ object Lembretes {
             r += Lembrete("agua", "💧 Enviar a leitura da água",
                 "Tens de enviar a leitura da água $quando.", "agua-${d.year}-${d.monthValue}")
         }
-        // Internet: do dia 18 até ao fim do mês, acrescentar a fatura.
-        if (d.dayOfMonth >= 18) {
+        // Internet: dias 17, 18 e 19, acrescentar a fatura.
+        if (d.dayOfMonth in 17..19) {
             r += Lembrete("internet", "🌐 Acrescentar a fatura da internet",
                 "Já deve ter chegado a fatura da internet. Acrescenta-a na aplicação.", "internet-${d.year}-${d.monthValue}")
         }
