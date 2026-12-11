@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>O meu portefólio</title>
+<meta name="theme-color" content="#0e1a24">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e1a24;--card:#152532;--line:#24394a;--ink:#eef3f7;--mut:#8fa5b6;--up:#3ddc97;--dn:#ff6b6b;--acc:#ffc857}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Inter Tight",Inter,sans-serif}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+button.pri{background:var(--acc);color:#1a1300;border:0;font-weight:600}
+input{min-height:44px;font-size:16px;width:100%;background:#0b151d;border:1px solid var(--line);border-radius:10px;padding:0 12px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding-top:8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.top h1{font-size:20px;margin:0;font-weight:500}
+.live{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.dot.on{background:var(--up);animation:p 2s infinite}@keyframes p{50%{opacity:.3}}
+.total{font-size:clamp(40px,11vw,60px);line-height:1.05;font-weight:700;margin:14px 0 2px}
+.sub{font-size:17px;display:flex;gap:14px;flex-wrap:wrap}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:18px}
+.kpi{background:var(--card);border-radius:14px;padding:12px 14px}
+.kpi b{display:block;font-family:"Inter Tight";font-size:22px;font-weight:700}
+.kpi span{font-size:13px;color:var(--mut)}
+.split{margin-top:14px;background:var(--card);border-radius:14px;padding:14px}
+.split p{margin:0 0 8px;font-size:14px;color:var(--mut)}
+.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#0b151d}
+.leg{display:flex;justify-content:space-between;font-size:14px;margin-top:6px;gap:8px;flex-wrap:wrap}
+</style>
+<header class="wrap">
+  <div class="top">
+    <h1>O meu portefólio</h1>
+    <div class="live"><i class="dot" id="dot"></i><span id="status">A iniciar…</span></div>
+  </div>
+  <div class="total big" id="tot">—</div>
+  <div class="sub"><span id="day">Hoje —</span><span id="totusd" class="mut"></span></div>
+  <div class="kpis">
+    <div class="kpi"><span>Ganho / perda total</span><b id="pl">—</b><span id="plp"></span></div>
+    <div class="kpi"><span>Câmbio EUR/USD</span><b id="fx">—</b><span id="fxd"></span></div>
+    <div class="kpi"><span>Investido</span><b id="cost">—</b><span>em euros</span></div>
+  </div>
+  <div class="split">
+    <p>De onde vem o teu ganho ou perda, em euros</p>
+    <div class="leg"><span>Ações: <b id="eff-s">—</b></span><span>Câmbio do dólar: <b id="eff-f">—</b></span></div>
+    <p style="margin-top:8px;font-size:13px" id="fxnote"></p>
+  </div>
+</header>
+
+<style>
+section{border-top:1px solid var(--line)}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.hd h2{font-size:22px;margin:8px 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.pos{background:var(--card);border-radius:14px;padding:12px 14px;margin:10px 0;cursor:pointer;border:1px solid transparent}
+.pos:hover{border-color:var(--line)}
+.r1,.r2{display:flex;justify-content:space-between;gap:10px}
+.r1 b{font-family:"Inter Tight";font-size:19px}
+.r2{font-size:14px;color:var(--mut);margin-top:2px}
+.w{height:4px;background:#0b151d;border-radius:2px;margin-top:8px}
+.w i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.empty{color:var(--mut);font-size:15px;padding:12px 0}
+</style>
+<section class="wrap">
+  <div class="hd">
+    <h2>Posições</h2>
+    <div class="acts">
+      <button id="refresh">Atualizar</button>
+      <button class="pri" id="add">+ Ação</button>
+    </div>
+  </div>
+  <div id="list"></div>
+</section>
+
+<style>
+.set{font-size:15px}
+.set details{background:var(--card);border-radius:14px;padding:12px 14px;margin:10px 0}
+.set summary{cursor:pointer;font-weight:600;min-height:28px}
+.set label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mut)}
+.set textarea{width:100%;min-height:110px;background:#0b151d;border:1px solid var(--line);border-radius:10px;color:inherit;font:13px/1.4 monospace;padding:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+a{color:var(--acc)}
+</style>
+<section class="wrap set">
+  <details id="keybox" class="web">
+    <summary>Chave de cotações (Finnhub)</summary>
+    <p class="mut">As cotações em tempo real vêm do Finnhub. A chave é grátis: cria conta em finnhub.io, copia a "API key" e cola aqui. Fica guardada só neste telemóvel.</p>
+    <p class="mut">https://finnhub.io/register</p>
+    <label for="key">API key</label>
+    <input id="key" autocomplete="off" spellcheck="false">
+    <div class="row"><button class="pri" id="savekey">Guardar chave</button></div>
+  </details>
+  <details>
+    <summary>Cópia de segurança</summary>
+    <p class="mut">Copia este texto e guarda-o (por exemplo na tua folha de rascunho). Para repor, cola-o aqui e carrega em "Repor".</p>
+    <textarea id="bk" spellcheck="false"></textarea>
+    <div class="row"><button id="copy">Copiar</button><button id="restore">Repor</button></div>
+  </details>
+  <p class="mut nat" style="font-size:13px;display:none">Cotações e câmbio EUR/USD do Yahoo Finance (bolsas dos EUA). Atualiza sozinha a cada 30 segundos enquanto a app está aberta.</p>
+  <p class="mut web" style="font-size:13px">Cotações do Finnhub (bolsas dos EUA, tempo real). Câmbio EUR/USD ao vivo da Coinbase, com o fecho diário do BCE (Frankfurter) para a variação do dia. Atualiza sozinha a cada 30 segundos enquanto a app está aberta.</p>
+</section>
+
+<style>
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width:min(440px,94vw);padding:18px}
+dialog::backdrop{background:#000a}
+dialog h3{margin:0 0 6px;font-family:"Inter Tight";font-size:22px}
+dialog label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mut)}
+dialog small{color:var(--mut);font-size:13px}
+.drow{display:flex;gap:8px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
+.del{color:var(--dn)}
+</style>
+<dialog id="dlg">
+  <form id="f">
+    <h3 id="dt">Nova ação</h3>
+    <label for="f-t">Símbolo (ticker)</label>
+    <input id="f-t" required placeholder="ex.: NVDA" autocapitalize="characters" spellcheck="false">
+    <label for="f-q">Quantidade de ações</label>
+    <input id="f-q" inputmode="decimal" placeholder="ex.: 10">
+    <label for="f-p">Preço médio de compra (USD)</label>
+    <input id="f-p" inputmode="decimal" placeholder="ex.: 120,50">
+    <label for="f-x">Câmbio EUR/USD quando compraste</label>
+    <input id="f-x" inputmode="decimal" placeholder="ex.: 1,08">
+    <small>Opcional. Serve para separar o efeito do câmbio do efeito da ação. Vê na nota de compra da corretora; se não souberes, deixa em branco.</small>
+    <div class="drow">
+      <button type="button" class="del" id="f-del">Apagar</button>
+      <span style="display:flex;gap:8px"><button type="button" id="f-c">Cancelar</button><button class="pri">Guardar</button></span>
+    </div>
+  </form>
+</dialog>
+
+<script>
+{
+const K='pf-v1',KK='pf-key';
+const START=['META','NOW','UNH','DLO','GOOGL','ZETA','NVDA','PLTR','MU'].map(t=>({t,q:0,p:0,x:0}));
+let S={pos:START},key='',Q={},fx=null,fxPrev=null,editing=-1,timer=null;
+const $=id=>document.getElementById(id);
+const NAT=!!window.Android,cb={};let seq=0;
+window.__net=(id,ok,b)=>{const f=cb[id];delete cb[id];if(f)f(ok,b)};
+const nget=url=>new Promise((res,rej)=>{const id=++seq;cb[id]=(ok,b)=>ok?res(JSON.parse(b)):rej(b);Android.get(id,url)});
+const yahoo=async s=>{const j=await nget('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(s)+'?range=1d&interval=5m');
+  const m=j.chart.result[0].meta,c=m.regularMarketPrice,pc=m.chartPreviousClose||m.previousClose;
+  return {c,pc,d:c-pc,dp:pc?(c/pc-1)*100:0,t:m.regularMarketTime}};
+try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.pos))S=s;key=localStorage.getItem(KK)||''}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const num=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:0};
+const eur=(v,s)=>(s&&v>0?'+':'')+new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(v);
+const usd=(v,s)=>(s&&v>0?'+':'')+new Intl.NumberFormat('pt-PT',{style:'currency',currency:'USD'}).format(v);
+const pct=v=>(v>0?'+':'')+v.toLocaleString('pt-PT',{maximumFractionDigits:2,minimumFractionDigits:2})+' %';
+const cl=v=>v>0?'up':v<0?'dn':'';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const set=(id,txt,c)=>{const e=$(id);e.textContent=txt;if(c!==undefined)e.className=c};
+
+function calc(p){
+  const q=Q[p.t],price=q?q.c:0,f=fx||0,fb=p.x||f;
+  const costU=p.q*p.p,valU=p.q*price;
+  const costE=fb?costU/fb:0,valE=f?valU/f:0;
+  return {price,q,costU,valU,costE,valE,pl:valE-costE,
+    effS:fb?(valU-costU)/fb:0, effF:(f&&fb)?valU/f-valU/fb:0,
+    dayE:q&&f?p.q*q.d/f:0};
+}
+
+function render(){
+  const rows=S.pos.map((p,i)=>({p,i,c:calc(p)}));
+  const held=rows.filter(r=>r.p.q>0&&r.c.price);
+  const tE=held.reduce((a,r)=>a+r.c.valE,0),tU=held.reduce((a,r)=>a+r.c.valU,0);
+  const cE=held.reduce((a,r)=>a+r.c.costE,0),pl=tE-cE;
+  const dS=held.reduce((a,r)=>a+r.c.dayE,0);
+  const fxDayE=(fx&&fxPrev)?tU/fx-tU/fxPrev:0;
+  const day=dS+fxDayE;
+  const eS=held.reduce((a,r)=>a+r.c.effS,0),eF=held.reduce((a,r)=>a+r.c.effF,0);
+  set('tot',fx&&held.length?eur(tE):'—');
+  set('day',held.length&&fx?`Hoje ${eur(day,1)} (${pct(tE-day?day/(tE-day)*100:0)})`:'Hoje —','');
+  $('day').className=cl(day);
+  set('totusd',held.length?usd(tU):'');
+  set('pl',held.length?eur(pl,1):'—',cl(pl));
+  set('plp',cE?pct(pl/cE*100):'');
+  set('cost',cE?eur(cE):'—');
+  set('fx',fx?fx.toLocaleString('pt-PT',{minimumFractionDigits:4,maximumFractionDigits:4}):'—');
+  if(fx&&fxPrev){const d=(fx/fxPrev-1)*100;set('fxd',`${pct(d)} vs. ${NAT?'fecho de ontem':'fecho BCE'} · dólar ${d>0?'mais fraco':'mais forte'}`,cl(-d))}
+  set('eff-s',held.length?eur(eS,1):'—',cl(eS));
+  set('eff-f',held.length?eur(eF,1):'—',cl(eF));
+  set('fxnote',held.length&&fx?`Se o euro subir 1 % face ao dólar, o portefólio perde cerca de ${eur(tE*0.0099)} só pelo câmbio.`:'Mete a quantidade e o preço de compra em cada ação para veres os totais.');
+  const sorted=rows.slice().sort((a,b)=>b.c.valE-a.c.valE);
+  $('list').innerHTML=sorted.length?sorted.map(({p,i,c})=>{
+    const q=c.q,w=tE?c.valE/tE*100:0;
+    const top=p.q>0
+      ? `<b>${eur(c.valE)}</b>`
+      : `<span class="mut">sem quantidade</span>`;
+    return `<div class="pos" data-i="${i}" tabindex="0" role="button">
+      <div class="r1"><b>${esc(p.t)}</b>${top}</div>
+      <div class="r2"><span>${q?usd(q.c)+' · <span class="'+cl(q.dp)+'">'+pct(q.dp||0)+'</span>':'sem cotação'}</span>
+      <span>${p.q>0?esc(p.q.toLocaleString('pt-PT'))+' ações · <span class="'+cl(c.pl)+'">'+eur(c.pl,1)+'</span>':''}</span></div>
+      ${p.q>0?`<div class="w"><i style="width:${w.toFixed(1)}%"></i></div>`:''}
+    </div>`}).join(''):'<p class="empty">Ainda não tens ações. Carrega em "+ Ação".</p>';
+  $('bk').value=JSON.stringify(S);
+}
+
+async function getFx(){
+  if(NAT){try{const y=await yahoo('EURUSD=X');fx=y.c;fxPrev=y.pc}catch(e){}return}
+  try{const r=await fetch('https://api.coinbase.com/v2/exchange-rates?currency=EUR');const j=await r.json();const v=parseFloat(j.data.rates.USD);if(v)fx=v}catch(e){}
+  if(!fxPrev||!fx){try{const r=await fetch('https://api.frankfurter.app/latest?from=EUR&to=USD');const j=await r.json();fxPrev=j.rates.USD;if(!fx)fx=fxPrev}catch(e){}}
+}
+async function getQuotes(){
+  if(NAT){let ok=0;await Promise.all(S.pos.map(async p=>{try{const y=await yahoo(p.t);if(y.c){Q[p.t]=y;ok++}}catch(e){}}));return ok}
+  if(!key)return 0;
+  let ok=0;
+  await Promise.all(S.pos.map(async p=>{
+    try{const r=await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(p.t)}&token=${encodeURIComponent(key)}`);
+      if(r.status===401||r.status===403)throw 'key';
+      const j=await r.json();if(j&&j.c){Q[p.t]=j;ok++}}catch(e){if(e==='key')ok=-99}
+  }));
+  return ok;
+}
+async function refresh(){
+  set('status','A atualizar…');
+  const [n]=await Promise.all([getQuotes(),getFx()]);
+  const t=new Date().toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  $('dot').className='dot'+(n>0?' on':'');
+  if(!key&&!NAT){set('status','Falta a chave de cotações');$('keybox').open=true}
+  else if(n<0)set('status','Chave inválida');
+  else if(n===0)set('status','Sem ligação às cotações');
+  else set('status','Ao vivo · '+t);
+  render();
+}
+
+function open(i){
+  editing=i;const p=i>=0?S.pos[i]:{t:'',q:'',p:'',x:''};
+  $('dt').textContent=i>=0?p.t:'Nova ação';
+  $('f-t').value=p.t;$('f-q').value=p.q||'';$('f-p').value=p.p||'';$('f-x').value=p.x||'';
+  $('f-del').style.visibility=i>=0?'visible':'hidden';
+  $('dlg').showModal();
+}
+$('add').onclick=()=>open(-1);
+$('list').onclick=e=>{const d=e.target.closest('.pos');if(d)open(+d.dataset.i)};
+$('list').onkeydown=e=>{if(e.key==='Enter'){const d=e.target.closest('.pos');if(d)open(+d.dataset.i)}};
+$('f-c').onclick=()=>$('dlg').close();
+$('f-del').onclick=()=>{if(editing>=0){S.pos.splice(editing,1);save();render()}$('dlg').close()};
+$('f').onsubmit=e=>{
+  e.preventDefault();
+  const p={t:$('f-t').value.trim().toUpperCase(),q:num($('f-q').value),p:num($('f-p').value),x:num($('f-x').value)};
+  if(!p.t)return;
+  if(editing>=0)S.pos[editing]=p;else S.pos.push(p);
+  save();$('dlg').close();render();if(!Q[p.t])refresh();
+};
+$('key').value=key;
+$('savekey').onclick=()=>{key=$('key').value.trim();try{localStorage.setItem(KK,key)}catch(e){}$('keybox').open=false;refresh()};
+$('refresh').onclick=refresh;
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('bk').value);$('copy').textContent='Copiado'}catch(e){$('bk').select()}};
+$('restore').onclick=()=>{try{const s=JSON.parse($('bk').value);if(Array.isArray(s.pos)){S=s;save();refresh()}}catch(e){$('restore').textContent='Texto inválido'}};
+
+if(NAT){document.querySelectorAll('.web').forEach(e=>e.style.display='none');document.querySelectorAll('.nat').forEach(e=>e.style.display='')}
+render();refresh();
+timer=setInterval(()=>{if(!document.hidden)refresh()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+}
+</script>
+</body>
+</html>
