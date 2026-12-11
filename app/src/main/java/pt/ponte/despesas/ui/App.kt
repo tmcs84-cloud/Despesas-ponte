@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -63,13 +62,55 @@ fun App(vm: AppViewModel) {
     }
     vm.erro?.let { msg ->
         AlertDialog(
-            onDismissRequest = { vm.erro = null },
+            // Só desaparece quando carregas em OK.
+            onDismissRequest = {},
             confirmButton = { TextButton(onClick = { vm.erro = null }) { Text("OK") } },
             title = { Text("Atenção") },
             text = { Text(msg) }
         )
     }
+    // Avisos: ficam no ecrã até carregares em OK.
+    if (vm.erro == null) {
+        val av = vm.aviso ?: avisoGlobal
+        if (av != null) {
+            AlertDialog(
+                onDismissRequest = {},
+                confirmButton = {
+                    TextButton(onClick = { if (vm.aviso != null) vm.aviso = null else avisoGlobal = null }) { Text("OK") }
+                },
+                title = { Text("Aviso") },
+                text = { Text(av) }
+            )
+        }
+    }
+    vm.conflitoFatura?.let { c ->
+        val tipo = pt.ponte.despesas.nomeTipo(c.pendente.tipo)
+        val certo = "${MESES[c.mesCerto - 1]} ${c.anoCerto}"
+        val atual = "${MESES[c.mesAtual - 1]} ${c.anoAtual}"
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(if (c.anoDiferente) "⚠ Fatura de outro ano" else "⚠ Fatura de outro mês") },
+            text = {
+                Text(
+                    "Esta fatura da $tipo é de ${MESES[c.periodoMes - 1].lowercase()} de ${c.periodoAno}, " +
+                        "por isso devia ir para a folha de $certo.\n\nEstás em $atual. Onde a queres pôr?"
+                )
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    if (c.anoCerto in vm.anos) {
+                        Button(onClick = { vm.conflitoIrParaCerto() }) { Text("Pôr em $certo") }
+                    }
+                    TextButton(onClick = { vm.conflitoDeixarAqui() }) { Text("Deixar em $atual") }
+                    TextButton(onClick = { vm.conflitoCancelar() }) { Text("Cancelar") }
+                }
+            }
+        )
+    }
 }
+
+/** Aviso mostrado de qualquer ecrã; fica até carregares em OK. */
+var avisoGlobal by mutableStateOf<String?>(null)
 
 /* ---------------- configuração ---------------- */
 
@@ -113,13 +154,6 @@ private fun Configuracao(vm: AppViewModel, podeVoltar: Boolean, voltar: () -> Un
 @Composable
 private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
     var aba by rememberSaveable { mutableStateOf(Aba.Leituras) }
-    val snack = remember { SnackbarHostState() }
-    LaunchedEffect(vm.aviso) {
-        vm.aviso?.let {
-            snack.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long)
-            vm.aviso = null
-        }
-    }
     var menuAno by remember { mutableStateOf(false) }
     val porGuardar = vm.edits.size + vm.pendentes.size
 
@@ -219,7 +253,6 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             val d = vm.dados
@@ -428,7 +461,7 @@ fun abrirLink(ctx: Context, url: String) {
     try {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (e: ActivityNotFoundException) {
-        Toast.makeText(ctx, "Não há nenhuma aplicação para abrir o link.", Toast.LENGTH_SHORT).show()
+        avisoGlobal = "Não há nenhuma aplicação para abrir o link."
     }
 }
 

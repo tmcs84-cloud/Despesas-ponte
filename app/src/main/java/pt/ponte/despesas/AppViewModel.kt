@@ -229,6 +229,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Fatura lida cujo mês/ano não bate com a folha aberta. Fica à espera que escolhas
+     * para onde vai — nada é posto na folha antes disso.
+     */
+    data class ConflitoFatura(
+        val pendente: FaturaPendente,
+        val periodoMes: Int, val periodoAno: Int,
+        val mesCerto: Int, val anoCerto: Int,
+        val mesAtual: Int, val anoAtual: Int
+    ) {
+        val anoDiferente get() = anoCerto != anoAtual
+    }
+
+    var conflitoFatura by mutableStateOf<ConflitoFatura?>(null)
+        private set
+
     /** Lê a fatura e preenche os campos. Só grava quando carregares em Guardar. */
     fun lerFatura(ctx: Context, tipo: String, uri: Uri) {
         viewModelScope.launch {
@@ -242,21 +258,87 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: Exception) {
                     aviso = "Não consegui ler a fatura automaticamente (${e.message}). Escreve os valores à mão; a fatura é anexada na mesma."
                 }
-                pendentes[tipo] = FaturaPendente(tipo, b64, mime, leitura)
-                leitura?.let { l ->
+                val f = FaturaPendente(tipo, b64, mime, leitura)
+                val d = dados
+                // A fatura de um mês vai para a folha do mês seguinte (ex.: fatura de novembro → folha de dezembro).
+                if (d != null && leitura?.periodoMes != null && leitura.periodoAno != null) {
+                    val pm = leitura.periodoMes
+                    val pa = leitura.periodoAno
+                    val mEsp = if (pm == 12) 1 else pm + 1
+                    val aEsp = if (pm == 12) pa + 1 else pa
+                    if (mEsp != d.month || aEsp != d.year) {
+                        // Não põe nada na folha: pergunta primeiro para onde vai.
+                        conflitoFatura = ConflitoFatura(f, pm, pa, mEsp, aEsp, d.month, d.year)
+                        return@launch
+                    }
+                }
+                aplicarFatura(f)
+            } catch (e: Exception) {
+                erro = e.message
+            } finally {
+                ocupado = null
+            }
+        }
+    }
+
+    /** Põe a fatura na folha do mês certo (muda de mês/ano se for preciso). */
+    fun conflitoIrParaCerto() {
+        val c = conflitoFatura ?: return
+        if (c.anoCerto !in anos) {
+            erro = "Não há folha de ${c.anoCerto} no Drive. A fatura não foi posta em lado nenhum."
+            conflitoFatura = null
+            return
+        }
+        if (edits.isNotEmpty() || pendentes.isNotEmpty()) {
+            erro = "Tens alterações por guardar em ${MESES[mes - 1]} $ano. Guarda ou descarta primeiro e depois volta a anexar a fatura."
+            conflitoFatura = null
+            return
+        }
+        conflitoFatura = null
+        viewModelScope.launch {
+            ocupado = "A abrir ${MESES[c.mesCerto - 1]} ${c.anoCerto}…"
+            try {
+                ano = c.anoCerto; mes = c.mesCerto
+                prefs.edit().putInt("ano", ano).putInt("mes", mes).apply()
+                dados = Mes.from(api().call("getMonth", JSONObject().put("year", ano).put("month", mes)))
+                edits.clear(); pendentes.clear(); desbloqueadas.clear()
+                launch { carregarAno() }
+                aplicarFatura(c.pendente)
+            } catch (e: Exception) {
+                erro = e.message
+            } finally {
+                ocupado = null
+            }
+        }
+    }
+
+    /** Deixa a fatura na folha que está aberta, mesmo não sendo a do mês certo. */
+    fun conflitoDeixarAqui() {
+        val c = conflitoFatura ?: return
+        conflitoFatura = null
+        aplicarFatura(c.pendente)
+    }
+
+    fun conflitoCancelar() {
+        conflitoFatura = null
+        aviso = "A fatura não foi anexada."
+    }
+
+    private fun aplicarFatura(f: FaturaPendente) {
+        val tipo = f.tipo
+        pendentes[tipo] = f
+        f.leitura?.let { l ->
                     val celTotal = when (tipo) { "luz" -> "B51"; "agua" -> "B16"; else -> "B7" }
                     l.total?.let { editar(celTotal, fmtNum(it)) }
                     if (tipo == "luz") for ((row, v) in l.linhas) editar("B$row", fmtNum(v))
                     val extra = mutableListOf<String>()
                     var leituraPreenchida = false
                     val d = dados
-                    // A fatura de um mês vai para a folha do mês seguinte (ex.: fatura de novembro → folha de dezembro).
                     if (d != null && l.periodoMes != null && l.periodoAno != null) {
                         val mEsp = if (l.periodoMes == 12) 1 else l.periodoMes + 1
                         val aEsp = if (l.periodoMes == 12) l.periodoAno + 1 else l.periodoAno
                         if (mEsp != d.month || aEsp != d.year) {
-                            extra += "Esta fatura é de ${MESES[l.periodoMes - 1].lowercase()} de ${l.periodoAno}; " +
-                                "costuma ir para a folha de ${MESES[mEsp - 1]} $aEsp, e estás em ${MESES[d.month - 1]} ${d.year}."
+                            extra += "Esta fatura é de ${MESES[l.periodoMes - 1].lowercase()} de ${l.periodoAno} e ficou em ${MESES[d.month - 1]} ${d.year} (escolheste deixá-la aqui)."
                         }
                     }
                     // Água: a fatura traz as leituras do contador geral.
@@ -284,12 +366,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         append(". Confirma e carrega em Guardar.")
                         (l.avisos + extra).forEach { append("\n⚠ ").append(it) }
                     }
-                }
-            } catch (e: Exception) {
-                erro = e.message
-            } finally {
-                ocupado = null
-            }
         }
     }
 

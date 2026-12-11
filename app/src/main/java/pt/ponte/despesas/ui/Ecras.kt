@@ -2,7 +2,6 @@ package pt.ponte.despesas.ui
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -285,8 +284,7 @@ private fun CartaoWhatsApp(casa: String, c: Casa, pessoas: List<Whats>) {
                 Button(
                     onClick = {
                         if (w.numero.isBlank()) {
-                            Toast.makeText(ctx, "Põe o telemóvel de ${w.nome.ifBlank { "quem vive no $casa" }} no separador Ano > Contactos.",
-                                Toast.LENGTH_LONG).show()
+                            avisoGlobal = "Põe o telemóvel de ${w.nome.ifBlank { "quem vive no $casa" }} no separador Ano > Contactos."
                         } else {
                             abrirLink(ctx, "https://wa.me/${w.numero}?text=" + Uri.encode(w.texto))
                         }
