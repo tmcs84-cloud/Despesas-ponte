@@ -22,6 +22,17 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import pt.onossobairro.al.filtrarLista
+import pt.onossobairro.al.semAcentos
 import pt.onossobairro.al.dataCurta
 import pt.onossobairro.al.dataOuNull
 import java.io.File
@@ -123,6 +134,76 @@ fun Escolha(
                 DropdownMenuItem(text = { Text(o) }, onClick = { aoMudar(o); aberto = false })
             }
         }
+    }
+}
+
+/**
+ * Campo que abre uma lista com pesquisa: ao tocar aparece a lista toda;
+ * ao escrever as primeiras letras, a lista reduz logo.
+ * [detalhe] mostra uma linha pequena por baixo de cada opção (ex.: o país) e também serve para pesquisar.
+ */
+@Composable
+fun CampoLista(
+    label: String, valor: String, opcoes: List<String>, modifier: Modifier = Modifier.fillMaxWidth(),
+    detalhe: (String) -> String? = { null }, aoMudar: (String) -> Unit
+) {
+    var aberto by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(
+            value = valor, onValueChange = {}, readOnly = true, label = { Text(label) },
+            modifier = Modifier.fillMaxWidth(),
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) }
+        )
+        Spacer(Modifier.matchParentSize().clickable { aberto = true })
+    }
+    if (aberto) {
+        var procura by remember { mutableStateOf("") }
+        val foco = remember { FocusRequester() }
+        val lista = remember(procura) { filtrarLista(opcoes, procura, detalhe) }
+        Dialog(onDismissRequest = { aberto = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.85f), shape = MaterialTheme.shapes.large) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(label, style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = procura, onValueChange = { procura = it }, singleLine = true,
+                        placeholder = { Text("Escreve as primeiras letras") },
+                        leadingIcon = { Icon(Icons.Filled.Search, null) },
+                        trailingIcon = { if (procura.isNotEmpty()) IconButton(onClick = { procura = "" }) { Icon(Icons.Filled.Close, "Limpar") } },
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            // "OK" no teclado escolhe a primeira da lista.
+                            lista.firstOrNull()?.let { aoMudar(it); aberto = false }
+                        }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(foco)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LazyColumn(Modifier.weight(1f)) {
+                        items(lista, key = { it }) { o ->
+                            Column(
+                                Modifier.fillMaxWidth().clickable { aoMudar(o); aberto = false }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                            ) {
+                                Text(o, fontWeight = if (o == valor) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (o == valor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                detalhe(o)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
+                            HorizontalDivider()
+                        }
+                        if (lista.isEmpty() && procura.isNotBlank()) item {
+                            Text("Não encontrei nada com \"$procura\".", Modifier.padding(8.dp))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        if (procura.isNotBlank() && lista.none { semAcentos(it) == semAcentos(procura) })
+                            TextButton(onClick = { aoMudar(procura.trim()); aberto = false }) { Text("Usar \"${procura.trim()}\"") }
+                        if (valor.isNotBlank()) TextButton(onClick = { aoMudar(""); aberto = false }) { Text("Limpar") }
+                        TextButton(onClick = { aberto = false }) { Text("Cancelar") }
+                    }
+                }
+            }
+        }
+        LaunchedEffect(Unit) { foco.requestFocus() }
     }
 }
 

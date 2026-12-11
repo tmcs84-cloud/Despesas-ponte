@@ -221,7 +221,9 @@ private fun CartaoHospede(
                     leadingIcon = { Icon(Icons.Filled.Badge, null, Modifier.size(18.dp)) })
             }
             Campo("Nome", h.nome, nomes = true) { v -> mudar { it.copy(nome = v) } }
-            Campo("Nacionalidade", h.nacionalidade, nomes = true) { v -> mudar { it.copy(nacionalidade = v, comunicar = "") } }
+            CampoLista("Nacionalidade", h.nacionalidade, NACIONALIDADES, detalhe = { paisDaNacionalidade(it) }) { v ->
+                mudar { it.copy(nacionalidade = v, comunicar = "") }
+            }
 
             if (!h.vazio && h.estrangeiro) {
                 Faixa(Icons.Filled.Badge, if (h.foiComunicado) Certo else Aviso,
@@ -249,10 +251,10 @@ private fun CartaoHospede(
 
             Escolha("Tipo de documento", h.tipoDoc, TIPOS_DOC) { v -> mudar { it.copy(tipoDoc = v) } }
             Campo("Nº do documento", h.numDoc) { v -> mudar { it.copy(numDoc = v.uppercase()) } }
-            Campo("País emissor", h.paisEmissor, nomes = true) { v -> mudar { it.copy(paisEmissor = v) } }
+            CampoLista("País emissor", h.paisEmissor, NOMES_PAISES) { v -> mudar { it.copy(paisEmissor = v) } }
             CampoData("Data de nascimento", h.dataNascimento, padrao = LocalDate.now().minusYears(35)) { v -> mudar { it.copy(dataNascimento = v) } }
             Campo("Local de nascimento", h.localNascimento, nomes = true) { v -> mudar { it.copy(localNascimento = v) } }
-            Campo("País de residência", h.paisResidencia, nomes = true) { v -> mudar { it.copy(paisResidencia = v) } }
+            CampoLista("País de residência", h.paisResidencia, NOMES_PAISES) { v -> mudar { it.copy(paisResidencia = v) } }
 
             Text("Foto do documento", style = MaterialTheme.typography.labelLarge)
             BotoesFoto(ativo = podeFoto, aoEscolher = foto)
