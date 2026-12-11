@@ -1,6 +1,7 @@
 package pt.onossobairro.al.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,8 +29,12 @@ fun EditorReserva(vm: AppViewModel, inicial: Reserva) {
     var nHosp by remember(inicial) { mutableStateOf(inicial.numHospedes?.toInt()?.toString() ?: "") }
     var visiveis by remember(inicial) {
         mutableIntStateOf(
-            maxOf(1, inicial.numHospedes?.toInt() ?: 0, inicial.hospedes.indexOfLast { !it.vazio } + 1).coerceAtMost(MAX_HOSPEDES)
+            maxOf(1, inicial.hospedes.indexOfLast { !it.vazio } + 1).coerceAtMost(MAX_HOSPEDES)
         )
+    }
+    // Hóspede aberto para preencher; os outros aparecem só numa linha (nome e nacionalidade).
+    var aberto by remember(inicial) {
+        mutableIntStateOf(inicial.hospedes.indexOfFirst { it.vazio }.takeIf { it in 0 until MAX_HOSPEDES } ?: -1)
     }
     var menu by remember { mutableStateOf(false) }
     var sair by remember { mutableStateOf(false) }
@@ -105,8 +110,6 @@ fun EditorReserva(vm: AppViewModel, inicial: Reserva) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Campo("Nº de hóspedes", nHosp, Modifier.weight(1f), numero = true) {
                     nHosp = it.filter { c -> c.isDigit() }.take(2)
-                    val n = nHosp.toIntOrNull() ?: 0
-                    if (n > visiveis) visiveis = n.coerceAtMost(MAX_HOSPEDES)
                 }
                 Campo("Valor total (€)", valor, Modifier.weight(1f), numero = true) { valor = it }
             }
@@ -133,7 +136,9 @@ fun EditorReserva(vm: AppViewModel, inicial: Reserva) {
             /* ---- hóspedes ---- */
             Titulo("Hóspedes")
             for (i in 0 until visiveis) {
-                CartaoHospede(
+                if (aberto != i && !r.hospedes[i].vazio) {
+                    LinhaHospede(i, r.hospedes[i]) { aberto = i }
+                } else CartaoHospede(
                     i, r.hospedes[i], r, podeFoto = podeGuardar,
                     mudar = { f -> hosp(i, f) },
                     foto = { uri ->
@@ -144,9 +149,18 @@ fun EditorReserva(vm: AppViewModel, inicial: Reserva) {
                     }
                 )
             }
-            if (visiveis < MAX_HOSPEDES) OutlinedButton(onClick = { visiveis++ }) {
-                Icon(Icons.Filled.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Adicionar hóspede")
+            // O botão para acrescentar outro só aparece depois de preencher o nome do último hóspede.
+            val ultimo = r.hospedes[visiveis - 1]
+            if (visiveis > 1 && ultimo.vazio && aberto == visiveis - 1) TextButton(onClick = {
+                visiveis--; aberto = -1
+            }) { Icon(Icons.Filled.Close, null); Spacer(Modifier.width(6.dp)); Text("Tirar o hóspede ${visiveis}") }
+            if (visiveis < MAX_HOSPEDES && ultimo.nome.isNotBlank()) OutlinedButton(
+                onClick = { aberto = visiveis; visiveis++ }, modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Filled.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Acrescentar outro hóspede")
             }
+            if (visiveis == MAX_HOSPEDES && ultimo.nome.isNotBlank())
+                Text("Máximo de $MAX_HOSPEDES hóspedes.", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -167,6 +181,28 @@ fun EditorReserva(vm: AppViewModel, inicial: Reserva) {
         confirmButton = { TextButton(onClick = { apagar = false; vm.apagarReserva(inicial) }) { Text("Apagar", color = Aviso) } },
         dismissButton = { TextButton(onClick = { apagar = false }) { Text("Cancelar") } }
     )
+}
+
+/** Hóspede já preenchido, mostrado numa linha. Toca para abrir. */
+@Composable
+private fun LinhaHospede(i: Int, h: Hospede, abrir: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = abrir)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Person, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${i + 1}. ${h.nome.ifBlank { "(sem nome)" }}", fontWeight = FontWeight.SemiBold)
+                val extra = listOfNotNull(
+                    h.nacionalidade.takeIf { it.isNotBlank() },
+                    if (h.estrangeiro) (if (h.foiComunicado) "SIBA comunicado" else "⚠ falta o SIBA") else null,
+                    if (h.foto.isNotBlank()) "com foto" else null
+                )
+                if (extra.isNotEmpty()) Text(extra.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                    color = if (h.faltaSiba) Aviso else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Filled.Edit, "Abrir", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
