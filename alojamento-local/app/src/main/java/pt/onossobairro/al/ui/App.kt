@@ -35,6 +35,7 @@ const val URL_FOLHA = "https://docs.google.com/spreadsheets/d/1VC_zcIs8JkfJ5ICte
 private enum class Aba(val titulo: String, val icone: ImageVector) {
     Inicio("Início", Icons.Filled.Home),
     Reservas("Reservas", Icons.AutoMirrored.Filled.List),
+    Calendario("Calendário", Icons.Filled.CalendarMonth),
     Despesas("Despesas", Icons.Filled.Receipt),
     Resumo("Resumo", Icons.Filled.BarChart)
 }
@@ -299,13 +300,13 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
             NavigationBar {
                 Aba.entries.forEach { a ->
                     NavigationBarItem(selected = aba == a, onClick = { aba = a },
-                        icon = { Icon(a.icone, null) }, label = { Text(a.titulo) })
+                        icon = { Icon(a.icone, null) }, label = { Text(a.titulo, maxLines = 1, softWrap = false, fontSize = 11.sp) })
                 }
             }
         },
         floatingActionButton = {
             when (aba) {
-                Aba.Inicio, Aba.Reservas -> ExtendedFloatingActionButton(
+                Aba.Inicio, Aba.Reservas, Aba.Calendario -> ExtendedFloatingActionButton(
                     onClick = { vm.novaReserva() }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Nova reserva") })
                 Aba.Despesas -> ExtendedFloatingActionButton(
                     onClick = { novaDespesa = Despesa(data = LocalDate.now().toString(), temFatura = "Sim") },
@@ -320,6 +321,7 @@ private fun Principal(vm: AppViewModel, abrirConfig: () -> Unit) {
             when (aba) {
                 Aba.Inicio -> Inicio(vm)
                 Aba.Reservas -> ListaReservas(vm)
+                Aba.Calendario -> Calendario(vm)
                 Aba.Despesas -> ListaDespesas(vm) { novaDespesa = it }
                 Aba.Resumo -> Resumo(vm)
             }

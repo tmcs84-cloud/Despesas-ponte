@@ -8,6 +8,7 @@ Aplicação Android ligada à folha **Controlo Alojamento Local - O Nosso Bairro
 - **Início**: quem está em casa, a próxima reserva, as reservas por comunicar ao SIBA e as seguintes.
 - **Reservas**: criar, alterar e apagar reservas, com até 6 hóspedes e a foto do documento de cada um.
 - **SIBA**: nos hóspedes estrangeiros aparecem os botões **Copiar dados** e **Abrir o SIBA** (https://siba.ssi.gov.pt/) e a caixa "Já comuniquei ao SIBA".
+- **Calendário**: o ano inteiro, mês a mês. Entrada a verde, dias ocupados a verde-claro, saída a amarelo; dia em que sai um e entra outro aparece meio amarelo, meio verde. Toca num dia para ver as reservas (ou criar uma nova nesse dia).
 - **Despesas**: registar e alterar despesas.
 - **Resumo**: totais de qualquer ano, com setas para mudar de ano.
 
