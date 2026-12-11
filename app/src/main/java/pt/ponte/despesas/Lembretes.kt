@@ -22,12 +22,13 @@ import androidx.compose.runtime.setValue
 /**
  * Lembretes das leituras:
  *  - luz: até dia 1 → avisa no dia 1 e nos dois dias antes (ex.: 30, 31 e 1);
- *  - água: até dia 24 → avisa nos dias 22, 23 e 24.
- * Internet não tem lembrete.
+ *  - água: até dia 24 → avisa nos dias 22, 23 e 24;
+ *  - internet: a partir do dia 18 → lembra de acrescentar a fatura (até ao fim do mês).
+ * Notificação com som e vibração (como na aplicação do Alojamento Local).
  * A notificação só sai quando carregas em "Já enviei" (ou quando acaba o prazo).
  */
 object Lembretes {
-    const val CANAL = "lembretes_leituras"
+    const val CANAL = "lembretes_despesas_som"
     private const val HORA = 10 // hora a que aparece a notificação
     const val ACAO_ALARME = "pt.ponte.despesas.LEMBRETE"
     const val ACAO_JA_ENVIEI = "pt.ponte.despesas.JA_ENVIEI"
@@ -57,6 +58,11 @@ object Lembretes {
             r += Lembrete("agua", "💧 Enviar a leitura da água",
                 "Tens de enviar a leitura da água $quando.", "agua-${d.year}-${d.monthValue}")
         }
+        // Internet: do dia 18 até ao fim do mês, acrescentar a fatura.
+        if (d.dayOfMonth >= 18) {
+            r += Lembrete("internet", "🌐 Acrescentar a fatura da internet",
+                "Já deve ter chegado a fatura da internet. Acrescenta-a na aplicação.", "internet-${d.year}-${d.monthValue}")
+        }
         return r
     }
 
@@ -72,13 +78,25 @@ object Lembretes {
         NotificationManagerCompat.from(ctx).cancel(idNotif(tipo))
     }
 
-    private fun idNotif(tipo: String) = if (tipo == "luz") 1001 else 1002
+    private fun idNotif(tipo: String) = when (tipo) { "luz" -> 1001; "agua" -> 1002; else -> 1003 }
 
     private fun criarCanal(ctx: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
-            val c = NotificationChannel(CANAL, "Leituras dos contadores", NotificationManager.IMPORTANCE_HIGH)
-            c.description = "Lembretes para enviar a leitura da luz e da água"
-            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(c)
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.deleteNotificationChannel("lembretes_leituras") // canal antigo, sem som
+            val c = NotificationChannel(CANAL, "Lembretes das despesas", NotificationManager.IMPORTANCE_HIGH)
+            c.description = "Leitura da luz e da água e fatura da internet — com som"
+            c.setSound(
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            )
+            c.enableVibration(true)
+            c.vibrationPattern = longArrayOf(0, 400, 200, 400)
+            c.enableLights(true)
+            c.lightColor = 0xFF1F4D3A.toInt()
+            nm.createNotificationChannel(c)
         }
     }
 
@@ -87,7 +105,7 @@ object Lembretes {
         criarCanal(ctx)
         val nm = NotificationManagerCompat.from(ctx)
         val pend = pendentesHoje(ctx)
-        listOf("luz", "agua").forEach { t -> if (pend.none { it.tipo == t }) nm.cancel(idNotif(t)) }
+        listOf("luz", "agua", "internet").forEach { t -> if (pend.none { it.tipo == t }) nm.cancel(idNotif(t)) }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -102,16 +120,19 @@ object Lembretes {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val n = NotificationCompat.Builder(ctx, CANAL)
-                .setSmallIcon(if (l.tipo == "luz") R.drawable.ic_notif_luz else R.drawable.ic_notif_agua)
-                .setColor(if (l.tipo == "luz") 0xFFD08A00.toInt() else 0xFF1C6FB5.toInt())
+                .setSmallIcon(when (l.tipo) { "luz" -> R.drawable.ic_notif_luz; "agua" -> R.drawable.ic_notif_agua; else -> R.drawable.ic_notif_internet })
+                .setColor(when (l.tipo) { "luz" -> 0xFFD08A00.toInt(); "agua" -> 0xFF1C6FB5.toInt(); else -> 0xFF6B45B8.toInt() })
                 .setContentTitle(l.titulo)
                 .setContentText(l.texto)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(l.texto))
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setContentIntent(abrir)
                 .setAutoCancel(false)
                 .setOngoing(true)
-                .addAction(0, "Já enviei", jaEnviei)
+                .addAction(0, if (l.tipo == "internet") "Já pus" else "Já enviei", jaEnviei)
                 .build()
             try { nm.notify(idNotif(l.tipo), n) } catch (_: SecurityException) {}
         }

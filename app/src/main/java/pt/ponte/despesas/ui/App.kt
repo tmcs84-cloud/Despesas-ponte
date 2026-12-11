@@ -323,14 +323,14 @@ private fun AvisoLeituras() {
     val v = pt.ponte.despesas.lembretesVersao
     val lista = remember(v) { pt.ponte.despesas.Lembretes.pendentesHoje(ctx) }
     lista.forEach { l ->
-        val cor = if (l.tipo == "luz") CorLuz else CorAgua
+        val cor = when (l.tipo) { "luz" -> CorLuz; "agua" -> CorAgua; else -> CorInternet }
         Card(
             colors = CardDefaults.cardColors(containerColor = cor),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    if (l.tipo == "luz") Icons.Filled.Bolt else Icons.Filled.WaterDrop, null,
+                    when (l.tipo) { "luz" -> Icons.Filled.Bolt; "agua" -> Icons.Filled.WaterDrop; else -> Icons.Filled.Wifi }, null,
                     tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(32.dp)
                 )
                 Spacer(Modifier.width(10.dp))
@@ -342,7 +342,7 @@ private fun AvisoLeituras() {
                 TextButton(onClick = {
                     pt.ponte.despesas.Lembretes.marcarEnviado(ctx, l.tipo)
                     pt.ponte.despesas.lembretesVersao++
-                }) { Text("Já enviei", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold) }
+                }) { Text(if (l.tipo == "internet") "Já pus" else "Já enviei", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold) }
             }
         }
     }
