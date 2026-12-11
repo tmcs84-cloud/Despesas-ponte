@@ -175,8 +175,23 @@ data class LeituraFatura(
     /** Mês e ano faturados (ex. 11 e 2026), se a fatura os indicar. */
     val periodoMes: Int? = null, val periodoAno: Int? = null,
     /** Leituras do contador geral que vêm na fatura da água. */
-    val contadorAnterior: Double? = null, val contadorAtual: Double? = null, val contadorConsumo: Double? = null
+    val contadorAnterior: Double? = null, val contadorAtual: Double? = null, val contadorConsumo: Double? = null,
+    /** Texto da fatura (inteiro com o script novo; só o início com o antigo). */
+    val texto: String? = null
 ) {
+    /** Tipo que o texto da fatura indica (luz, agua, internet), ou null se não der para saber. */
+    val tipoDetetado: String? get() = DetetorFatura.tipo(texto)
+    /** Data em que a fatura é para pagar (decide o mês da folha). */
+    val pagamento: DetetorFatura.DataPagamento? get() = DetetorFatura.dataPagamento(texto)
+
+    /** Mês e ano da folha onde a fatura deve ir: o mês em que é para pagar; se não houver data, o mês a seguir ao faturado. */
+    fun mesDaFolha(): Pair<Int, Int>? {
+        pagamento?.let { return it.mes to it.ano }
+        val pm = periodoMes ?: return null
+        val pa = periodoAno ?: return null
+        return if (pm == 12) 1 to pa + 1 else pm + 1 to pa
+    }
+
     companion object {
         fun from(j: JSONObject): LeituraFatura {
             val l = j.optJSONObject("linhas") ?: JSONObject()
@@ -188,7 +203,8 @@ data class LeituraFatura(
             return LeituraFatura(
                 j.optString("tipo"), j.dbl("total"), linhas, avisos,
                 p?.optInt("mes")?.takeIf { it in 1..12 }, p?.optInt("ano")?.takeIf { it > 2000 },
-                c?.dbl("anterior"), c?.dbl("atual"), c?.dbl("consumo")
+                c?.dbl("anterior"), c?.dbl("atual"), c?.dbl("consumo"),
+                j.optString("texto").ifBlank { j.optString("amostra") }.ifBlank { null }
             )
         }
     }

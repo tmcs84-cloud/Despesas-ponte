@@ -426,6 +426,7 @@ function readInvoice_(req) {
   var r = parseFatura_(req.tipo, texto);
   r.tipo = req.tipo;
   r.amostra = texto.slice(0, 400);
+  r.texto = texto; // a aplicação usa-o para saber o tipo da fatura e a data de pagamento
   return r;
 }
 

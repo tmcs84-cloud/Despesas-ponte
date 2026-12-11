@@ -83,6 +83,7 @@ fun App(vm: AppViewModel) {
             )
         }
     }
+    DialogoTipo(vm)
     vm.conflitoFatura?.let { c ->
         val tipo = pt.ponte.despesas.nomeTipo(c.pendente.tipo)
         val certo = "${MESES[c.mesCerto - 1]} ${c.anoCerto}"
@@ -92,7 +93,7 @@ fun App(vm: AppViewModel) {
             title = { Text(if (c.anoDiferente) "⚠ Fatura de outro ano" else "⚠ Fatura de outro mês") },
             text = {
                 Text(
-                    "Esta fatura da $tipo é de ${MESES[c.periodoMes - 1].lowercase()} de ${c.periodoAno}, " +
+                    "Esta fatura da $tipo ${c.motivo}, " +
                         "por isso devia ir para a folha de $certo.\n\nEstás em $atual. Onde a queres pôr?"
                 )
             },
@@ -107,6 +108,27 @@ fun App(vm: AppViewModel) {
             }
         )
     }
+}
+
+@Composable
+private fun DialogoTipo(vm: AppViewModel) {
+    val c = vm.conflitoTipo ?: return
+    val escolhido = pt.ponte.despesas.nomeTipo(c.pendente.tipo)
+    val detetado = pt.ponte.despesas.nomeTipo(c.tipoDetetado)
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("⚠ Fatura no sítio errado?") },
+        text = {
+            Text("Puseste esta fatura na $escolhido, mas parece ser uma fatura da $detetado.\n\nOnde a queres pôr?")
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                Button(onClick = { vm.tipoMudar() }) { Text("Pôr na $detetado") }
+                TextButton(onClick = { vm.tipoDeixar() }) { Text("Deixar na $escolhido") }
+                TextButton(onClick = { vm.tipoCancelar() }) { Text("Cancelar") }
+            }
+        }
+    )
 }
 
 /** Aviso mostrado de qualquer ecrã; fica até carregares em OK. */

@@ -235,7 +235,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     data class ConflitoFatura(
         val pendente: FaturaPendente,
-        val periodoMes: Int, val periodoAno: Int,
+        /** Frase a explicar porque é desse mês (data de pagamento ou período faturado). */
+        val motivo: String,
         val mesCerto: Int, val anoCerto: Int,
         val mesAtual: Int, val anoAtual: Int
     ) {
@@ -245,40 +246,92 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var conflitoFatura by mutableStateOf<ConflitoFatura?>(null)
         private set
 
+    /** Fatura que parece ser de outro tipo (ex.: internet posta na luz). Nada é posto na folha antes de escolheres. */
+    data class ConflitoTipo(val pendente: FaturaPendente, val tipoDetetado: String)
+
+    var conflitoTipo by mutableStateOf<ConflitoTipo?>(null)
+        private set
+
+    private suspend fun lerComTipo(tipo: String, b64: String, mime: String): FaturaPendente {
+        var leitura: LeituraFatura? = null
+        try {
+            val r = api().call("readInvoice", JSONObject().put("tipo", tipo).put("data", b64).put("mime", mime))
+            leitura = LeituraFatura.from(r)
+        } catch (e: Exception) {
+            aviso = "Não consegui ler a fatura automaticamente (${e.message}). Escreve os valores à mão; a fatura é anexada na mesma."
+        }
+        return FaturaPendente(tipo, b64, mime, leitura)
+    }
+
     /** Lê a fatura e preenche os campos. Só grava quando carregares em Guardar. */
     fun lerFatura(ctx: Context, tipo: String, uri: Uri) {
         viewModelScope.launch {
             ocupado = "A ler a fatura…"
             try {
                 val (b64, mime) = withContext(Dispatchers.IO) { ficheiroBase64(ctx, uri) }
-                var leitura: LeituraFatura? = null
-                try {
-                    val r = api().call("readInvoice", JSONObject().put("tipo", tipo).put("data", b64).put("mime", mime))
-                    leitura = LeituraFatura.from(r)
-                } catch (e: Exception) {
-                    aviso = "Não consegui ler a fatura automaticamente (${e.message}). Escreve os valores à mão; a fatura é anexada na mesma."
+                val f = lerComTipo(tipo, b64, mime)
+                val det = f.leitura?.tipoDetetado
+                if (det != null && det != tipo) {
+                    // Parece ser de outro tipo: pergunta primeiro.
+                    conflitoTipo = ConflitoTipo(f, det)
+                    return@launch
                 }
-                val f = FaturaPendente(tipo, b64, mime, leitura)
-                val d = dados
-                // A fatura de um mês vai para a folha do mês seguinte (ex.: fatura de novembro → folha de dezembro).
-                if (d != null && leitura?.periodoMes != null && leitura.periodoAno != null) {
-                    val pm = leitura.periodoMes
-                    val pa = leitura.periodoAno
-                    val mEsp = if (pm == 12) 1 else pm + 1
-                    val aEsp = if (pm == 12) pa + 1 else pa
-                    if (mEsp != d.month || aEsp != d.year) {
-                        // Não põe nada na folha: pergunta primeiro para onde vai.
-                        conflitoFatura = ConflitoFatura(f, pm, pa, mEsp, aEsp, d.month, d.year)
-                        return@launch
-                    }
-                }
-                aplicarFatura(f)
+                verificarMes(f)
             } catch (e: Exception) {
                 erro = e.message
             } finally {
                 ocupado = null
             }
         }
+    }
+
+    /** A fatura afinal é do tipo que o texto indica: lê-a outra vez com esse tipo. */
+    fun tipoMudar() {
+        val c = conflitoTipo ?: return
+        conflitoTipo = null
+        viewModelScope.launch {
+            ocupado = "A ler a fatura como ${nomeTipo(c.tipoDetetado)}…"
+            try {
+                verificarMes(lerComTipo(c.tipoDetetado, c.pendente.data, c.pendente.mime))
+            } catch (e: Exception) {
+                erro = e.message
+            } finally {
+                ocupado = null
+            }
+        }
+    }
+
+    /** Deixa a fatura no tipo que escolheste, mesmo parecendo de outro. */
+    fun tipoDeixar() {
+        val c = conflitoTipo ?: return
+        conflitoTipo = null
+        verificarMes(c.pendente)
+    }
+
+    fun tipoCancelar() {
+        conflitoTipo = null
+        aviso = "A fatura não foi anexada."
+    }
+
+    /** A fatura vai para a folha do mês em que é para pagar (ex.: pagar até 12 de julho de 2026 → julho 2026). */
+    private fun verificarMes(f: FaturaPendente) {
+        val d = dados
+        val l = f.leitura
+        val alvo = l?.mesDaFolha()
+        if (d != null && l != null && alvo != null) {
+            val (mEsp, aEsp) = alvo
+            if (mEsp != d.month || aEsp != d.year) {
+                conflitoFatura = ConflitoFatura(f, motivoMes(l), mEsp, aEsp, d.month, d.year)
+                return
+            }
+        }
+        aplicarFatura(f)
+    }
+
+    private fun motivoMes(l: LeituraFatura): String {
+        val p = l.pagamento
+        return if (p != null) "é para pagar até ${p.dia} de ${MESES[p.mes - 1].lowercase()} de ${p.ano}"
+        else "é de ${MESES[(l.periodoMes ?: 1) - 1].lowercase()} de ${l.periodoAno} (não encontrei a data de pagamento)"
     }
 
     /** Põe a fatura na folha do mês certo (muda de mês/ano se for preciso). */
@@ -334,12 +387,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val extra = mutableListOf<String>()
                     var leituraPreenchida = false
                     val d = dados
-                    if (d != null && l.periodoMes != null && l.periodoAno != null) {
-                        val mEsp = if (l.periodoMes == 12) 1 else l.periodoMes + 1
-                        val aEsp = if (l.periodoMes == 12) l.periodoAno + 1 else l.periodoAno
-                        if (mEsp != d.month || aEsp != d.year) {
-                            extra += "Esta fatura é de ${MESES[l.periodoMes - 1].lowercase()} de ${l.periodoAno} e ficou em ${MESES[d.month - 1]} ${d.year} (escolheste deixá-la aqui)."
-                        }
+                    val alvo = l.mesDaFolha()
+                    if (d != null && alvo != null && (alvo.first != d.month || alvo.second != d.year)) {
+                        extra += "Esta fatura ${motivoMes(l)} e ficou em ${MESES[d.month - 1]} ${d.year} (escolheste deixá-la aqui)."
                     }
                     // Água: a fatura traz as leituras do contador geral.
                     if (tipo == "agua" && d != null && l.contadorAtual != null) {
