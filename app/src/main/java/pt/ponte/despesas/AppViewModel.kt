@@ -70,7 +70,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun api() = Api(url.trim(), key.trim())
 
     fun guardarConfig(novoUrl: String, novaChave: String, ok: () -> Unit) {
-        val u = novoUrl.trim()
+        val u = limparUrl(novoUrl)
         val k = novaChave.trim()
         viewModelScope.launch {
             ocupado = "A testar a ligação…"
@@ -509,3 +509,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 fun nomeTipo(tipo: String) = when (tipo) { "luz" -> "luz"; "agua" -> "água"; else -> "internet" }
+
+
+/**
+ * Limpa o URL colado: tira o "google.com/url?q=...&sa=E" que o Gmail acrescenta
+ * aos links e tudo o que vier depois de "/exec".
+ */
+fun limparUrl(texto: String): String {
+    var u = texto.trim().replace(Regex("\\s+"), "")
+    if (u.contains("google.com/url") && u.contains("q=")) {
+        u = u.substringAfter("q=").substringBefore("&")
+        u = try { java.net.URLDecoder.decode(u, "UTF-8") } catch (e: Exception) { u }
+    }
+    if (u.contains("/exec")) u = u.substringBefore("/exec") + "/exec"
+    return u
+}
