@@ -23,44 +23,70 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
- * Alertas das reservas: no dia da entrada e nos 4 dias antes.
+ * Alertas das reservas:
+ *  - entrada e saída: no próprio dia e nos 4 dias antes;
+ *  - SIBA: hóspedes estrangeiros por comunicar, a partir do dia da entrada até marcares "Já comuniquei".
  *  - Na aplicação: sininho com o número de alertas e um sininho em cada reserva.
- *  - No telemóvel: uma notificação por reserva, todos os dias às 10h (uma vez por dia).
+ *  - No telemóvel: notificação com som e vibração, todos os dias às 10h (uma vez por dia cada).
  * As reservas ficam guardadas no telemóvel sempre que a aplicação carrega a folha,
  * para o alerta das 10h funcionar mesmo que não haja internet nesse momento.
  */
 object Alertas {
     const val DIAS_ANTES = 4
     private const val HORA = 10
-    private const val CANAL = "alertas_reservas"
+    private const val CANAL = "alertas_reservas_som"
+    private const val CANAL_ANTIGO = "alertas_reservas"
     private const val ACAO_ALARME = "pt.onossobairro.al.ALERTA"
 
-    /** Dias que faltam para a entrada, se estiver dentro do alerta (0 = hoje … 4); senão null. */
-    fun diasParaEntrada(r: Reserva, hoje: LocalDate = LocalDate.now()): Long? {
-        if (r.cancelada) return null
-        val d = r.dEntrada ?: return null
+    enum class Tipo { ENTRADA, SAIDA, SIBA }
+
+    /** Um alerta: entrada ou saída (no dia e nos 4 dias antes), ou SIBA por comunicar (depois de entrar). */
+    data class Alerta(val tipo: Tipo, val r: Reserva, val dias: Long) {
+        val urgente get() = dias == 0L || tipo == Tipo.SIBA
+        val chave get() = "${tipo.name}-${r.numero}-${r.entrada}"
+        val titulo: String get() {
+            val nome = r.titular.ifBlank { "reserva ${r.numero}" }
+            val quando = when (dias) { 0L -> "hoje"; 1L -> "amanhã"; else -> "daqui a $dias dias" }
+            return when (tipo) {
+                Tipo.ENTRADA -> "Entrada $quando: $nome"
+                Tipo.SAIDA -> "Saída $quando: $nome"
+                Tipo.SIBA -> "Comunicar ao SIBA: $nome"
+            }
+        }
+        val texto: String get() = when (tipo) {
+            Tipo.ENTRADA -> buildList {
+                add(dataLonga(r.dEntrada).replaceFirstChar { it.uppercase() })
+                r.numHospedes?.let { add(if (it == 1.0) "1 hóspede" else "${it.toInt()} hóspedes") }
+                r.nNoites?.let { add(if (it == 1L) "1 noite" else "$it noites") }
+                if (r.plataforma.isNotBlank()) add(r.plataforma)
+            }.joinToString(" · ")
+            Tipo.SAIDA -> dataLonga(r.dSaida).replaceFirstChar { it.uppercase() } +
+                (r.plataforma.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+            Tipo.SIBA -> "Hóspedes estrangeiros por comunicar. Entrada a ${dataCurta(r.dEntrada)}; " +
+                "o prazo é de 3 dias úteis."
+        }
+    }
+
+    private fun dentro(hoje: LocalDate, d: LocalDate?): Long? {
+        d ?: return null
         val n = ChronoUnit.DAYS.between(hoje, d)
         return if (n in 0..DIAS_ANTES.toLong()) n else null
     }
 
-    fun comAlerta(reservas: List<Reserva>, hoje: LocalDate = LocalDate.now()) =
-        reservas.filter { diasParaEntrada(it, hoje) != null }.sortedBy { it.dEntrada }
-
-    fun titulo(r: Reserva, hoje: LocalDate = LocalDate.now()): String {
-        val nome = r.titular.ifBlank { "reserva ${r.numero}" }
-        return when (diasParaEntrada(r, hoje)) {
-            0L -> "Entrada hoje: $nome"
-            1L -> "Entrada amanhã: $nome"
-            else -> "Entrada daqui a ${diasParaEntrada(r, hoje)} dias: $nome"
+    /** Todos os alertas de hoje, os mais urgentes primeiro. */
+    fun lista(reservas: List<Reserva>, hoje: LocalDate = LocalDate.now()): List<Alerta> {
+        val out = mutableListOf<Alerta>()
+        reservas.filter { !it.cancelada }.forEach { r ->
+            dentro(hoje, r.dEntrada)?.let { out += Alerta(Tipo.ENTRADA, r, it) }
+            dentro(hoje, r.dSaida)?.let { out += Alerta(Tipo.SAIDA, r, it) }
+            val e = r.dEntrada
+            if (r.faltaSiba && e != null && !e.isAfter(hoje) && e.isAfter(hoje.minusDays(30)))
+                out += Alerta(Tipo.SIBA, r, ChronoUnit.DAYS.between(e, hoje))
         }
+        return out.sortedWith(compareBy({ if (it.tipo == Tipo.SIBA) -1L else it.dias }, { it.tipo.ordinal }))
     }
 
-    fun texto(r: Reserva): String = buildList {
-        add(dataLonga(r.dEntrada).replaceFirstChar { it.uppercase() })
-        r.numHospedes?.let { add(if (it == 1.0) "1 hóspede" else "${it.toInt()} hóspedes") }
-        r.nNoites?.let { add(if (it == 1L) "1 noite" else "$it noites") }
-        if (r.plataforma.isNotBlank()) add(r.plataforma)
-    }.joinToString(" · ")
+    fun daReserva(r: Reserva, hoje: LocalDate = LocalDate.now()) = lista(listOf(r), hoje)
 
     /* ---------- reservas guardadas no telemóvel ---------- */
 
@@ -70,19 +96,28 @@ object Alertas {
     fun guardar(ctx: Context, reservas: List<Reserva>) {
         val hoje = LocalDate.now()
         val arr = JSONArray()
-        reservas.filter { val d = it.dEntrada; !it.cancelada && d != null && !d.isBefore(hoje) && d.isBefore(hoje.plusDays(60)) }
-            .forEach { r ->
+        reservas.filter {
+            val e = it.dEntrada; val sa = it.dSaida
+            !it.cancelada && e != null && e.isBefore(hoje.plusDays(60)) &&
+                ((sa != null && !sa.isBefore(hoje)) || it.faltaSiba)
+        }.forEach { r ->
                 arr.put(JSONObject().put("row", r.row).put("numero", r.numero).put("entrada", r.entrada)
                     .put("saida", r.saida).put("titular", r.titular).put("plataforma", r.plataforma)
                     .put("numHospedes", r.numHospedes ?: JSONObject.NULL).put("noites", r.noites ?: JSONObject.NULL)
-                    .put("pagamento", r.pagamento))
+                    .put("pagamento", r.pagamento).put("faltaSiba", r.faltaSiba))
             }
         prefs(ctx).edit().putString("reservas", arr.toString()).apply()
     }
 
     private fun guardadas(ctx: Context): List<Reserva> = try {
         val a = JSONArray(prefs(ctx).getString("reservas", "[]"))
-        (0 until a.length()).map { Reserva.from(a.getJSONObject(it)) }
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            val r = Reserva.from(o)
+            // Só interessa saber se falta o SIBA: marca um hóspede estrangeiro por comunicar.
+            if (o.optBoolean("faltaSiba")) r.copy(hospedes = listOf(Hospede(nome = "?", comunicar = "Sim")) +
+                List(MAX_HOSPEDES - 1) { Hospede() }) else r
+        }
     } catch (e: Exception) { emptyList() }
 
     /** Tenta ir buscar as reservas à folha (no máximo 20 s); se falhar, usa as guardadas. */
@@ -106,13 +141,25 @@ object Alertas {
 
     private fun criarCanal(ctx: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
-            val c = NotificationChannel(CANAL, "Próximas reservas", NotificationManager.IMPORTANCE_HIGH)
-            c.description = "Alerta no dia da entrada e nos 4 dias antes"
-            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(c)
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.deleteNotificationChannel(CANAL_ANTIGO)
+            val c = NotificationChannel(CANAL, "Alertas das reservas", NotificationManager.IMPORTANCE_HIGH)
+            c.description = "Entradas e saídas (no dia e nos 4 dias antes) e SIBA por comunicar — com som"
+            c.setSound(
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            )
+            c.enableVibration(true)
+            c.vibrationPattern = longArrayOf(0, 400, 200, 400)
+            c.enableLights(true)
+            c.lightColor = 0xFF7A2430.toInt()
+            nm.createNotificationChannel(c)
         }
     }
 
-    private fun idNotif(r: Reserva) = 2000 + (r.numero.ifBlank { r.row.toString() }.hashCode() and 0xFFFF)
+    private fun idNotif(a: Alerta) = 2000 + (a.chave.hashCode() and 0xFFFFF)
 
     /** Mostra as notificações de hoje (cada reserva só uma vez por dia). */
     fun mostrar(ctx: Context, forcar: Boolean = false) {
@@ -127,22 +174,23 @@ object Alertas {
             ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        comAlerta(guardadas(ctx), hoje).forEach { r ->
-            val marca = "avisado-$hoje-${r.numero}-${r.entrada}"
+        lista(guardadas(ctx), hoje).forEach { a ->
+            val marca = "avisado-$hoje-${a.chave}"
             if (!forcar && p.getBoolean(marca, false)) return@forEach
             val n = NotificationCompat.Builder(ctx, CANAL)
                 .setSmallIcon(R.drawable.ic_notif_reserva)
                 .setColor(0xFF7A2430.toInt())
-                .setContentTitle(titulo(r, hoje))
-                .setContentText(texto(r))
-                .setStyle(NotificationCompat.BigTextStyle().bigText(texto(r)))
+                .setContentTitle(a.titulo)
+                .setContentText(a.texto)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(a.texto))
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setContentIntent(abrir)
                 .setAutoCancel(true)
                 .build()
             try {
-                nm.notify(idNotif(r), n)
+                nm.notify(idNotif(a), n)
                 p.edit().putBoolean(marca, true).apply()
             } catch (_: SecurityException) {}
         }

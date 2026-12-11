@@ -15,8 +15,14 @@ As contas (noites, comissão, IVA, líquido) continuam a ser feitas pelas fórmu
 
 ## Alertas das reservas
 
-- No dia da entrada e nos 4 dias antes aparece um **sininho** com o número de entradas na barra de cima, um cartão em **Alertas** no Início e um sininho em cada reserva.
-- Nesses dias o telemóvel também mostra uma **notificação às 10h** (uma por reserva, uma vez por dia). Na primeira vez que abres a aplicação, aceita "Permitir notificações".
+- **Entradas e saídas:** alerta no próprio dia e nos 4 dias antes.
+- **SIBA:** reservas com hóspedes estrangeiros por comunicar, a partir do dia da entrada até marcares "Já comuniquei ao SIBA".
+- Na aplicação aparece um **sininho** com o número de alertas na barra de cima, a secção **Alertas** no Início e um sininho em cada reserva.
+- No telemóvel aparece uma **notificação com som e vibração às 10h**, uma por alerta e uma vez por dia. Na primeira vez, aceita "Permitir notificações".
+
+## Hóspedes
+
+Ao criar uma reserva aparece só o hóspede 1. Depois de escreveres o nome, aparece o botão **Acrescentar outro hóspede** (até 6). Os hóspedes já preenchidos ficam numa linha: toca para os abrir.
 
 ## Onde fica cada coisa no Drive
 

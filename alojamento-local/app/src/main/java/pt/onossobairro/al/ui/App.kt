@@ -177,10 +177,11 @@ private fun ListaAlertas(vm: AppViewModel) {
         title = { Text("Alertas") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (lista.isEmpty()) Text("Não há entradas hoje nem nos próximos ${Alertas.DIAS_ANTES} dias.")
-                lista.forEach { r -> CartaoAlerta(r, hoje) { fechar(); vm.emEdicao = r } }
-                Text("O alerta aparece no dia da entrada e nos ${Alertas.DIAS_ANTES} dias antes. " +
-                    "Nesses dias também recebes uma notificação às 10h.",
+                if (lista.isEmpty()) Text("Não há entradas nem saídas hoje nem nos próximos ${Alertas.DIAS_ANTES} dias, e não falta comunicar nada ao SIBA.")
+                lista.forEach { a -> CartaoAlerta(a) { fechar(); vm.emEdicao = a.r } }
+                Text("Entradas e saídas: alerta no próprio dia e nos ${Alertas.DIAS_ANTES} dias antes. " +
+                    "SIBA: a partir do dia da entrada, até marcares \"Já comuniquei\". " +
+                    "Também recebes uma notificação com som às 10h.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
@@ -189,20 +190,24 @@ private fun ListaAlertas(vm: AppViewModel) {
 }
 
 @Composable
-fun CartaoAlerta(r: Reserva, hoje: LocalDate, abrir: () -> Unit) {
-    val n = Alertas.diasParaEntrada(r, hoje) ?: return
-    val cor = if (n == 0L) Aviso else Ocre
+fun CartaoAlerta(a: Alertas.Alerta, abrir: () -> Unit) {
+    val cor = if (a.urgente) Aviso else Ocre
+    val icone = when (a.tipo) {
+        Alertas.Tipo.ENTRADA -> Icons.AutoMirrored.Filled.Login
+        Alertas.Tipo.SAIDA -> Icons.AutoMirrored.Filled.Logout
+        Alertas.Tipo.SIBA -> Icons.Filled.Badge
+    }
     Card(
         Modifier.fillMaxWidth().clickable(onClick = abrir),
         colors = CardDefaults.cardColors(containerColor = cor)
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.NotificationsActive, null, tint = Color.White, modifier = Modifier.size(30.dp))
+            Icon(icone, null, tint = Color.White, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(Alertas.titulo(r, hoje), color = Color.White, fontWeight = FontWeight.Bold,
+                Text(a.titulo, color = Color.White, fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleSmall)
-                Text(Alertas.texto(r), color = Color.White, style = MaterialTheme.typography.bodySmall)
+                Text(a.texto, color = Color.White, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -337,8 +342,8 @@ private fun Inicio(vm: AppViewModel) {
         }
         if (vm.alertas.isNotEmpty()) {
             Titulo("Alertas")
-            vm.alertas.forEach { r ->
-                CartaoAlerta(r, hoje) { vm.emEdicao = r }
+            vm.alertas.forEach { a ->
+                CartaoAlerta(a) { vm.emEdicao = a.r }
             }
         }
         if (vm.emCasa.isNotEmpty()) Titulo("Em casa agora")
@@ -403,7 +408,7 @@ fun CartaoReserva(r: Reserva, hoje: LocalDate, destaque: Boolean = false, abrir:
                     fontWeight = FontWeight.SemiBold)
             }
             Column(horizontalAlignment = Alignment.End) {
-                if (Alertas.diasParaEntrada(r, hoje) != null)
+                if (Alertas.daReserva(r, hoje).isNotEmpty())
                     Icon(Icons.Filled.NotificationsActive, "Alerta", tint = Aviso, modifier = Modifier.size(22.dp))
                 Text("Nº ${r.numero}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

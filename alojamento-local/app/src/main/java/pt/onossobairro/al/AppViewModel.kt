@@ -60,8 +60,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val futuras get() = ativas.filter { !it.dEntrada!!.isBefore(hoje) }
 
-    /** Reservas com entrada hoje ou nos próximos 4 dias (sininho de alerta). */
-    val alertas get() = Alertas.comAlerta(reservas, hoje)
+    /** Alertas de hoje: entradas e saídas (no dia e 4 dias antes) e SIBA por comunicar. */
+    val alertas get() = Alertas.lista(reservas, hoje)
 
     /** Mostra a lista dos alertas. */
     var mostrarAlertas by mutableStateOf(false)
