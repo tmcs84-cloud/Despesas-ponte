@@ -6,6 +6,8 @@ on:
       - '.github/workflows/apk-alojamento.yml'
       - 'controlo-horas/**'
       - '.github/workflows/apk-horas.yml'
+      - 'portefolio/**'
+      - '.github/workflows/apk-portefolio.yml'
   workflow_dispatch:
 permissions:
   contents: write
